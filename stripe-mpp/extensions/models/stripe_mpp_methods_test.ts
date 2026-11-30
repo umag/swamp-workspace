@@ -19,7 +19,7 @@ import {
   assertMatch,
   assertRejects,
 } from "jsr:@std/assert@1";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.17.0";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.1";
 import { model } from "./stripe_mpp.ts";
 import { _resetMcpTransport, _setMcpTransport } from "./lib/link_cli.ts";
 import {

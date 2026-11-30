@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.11.30.1
+
+### Changed
+
+- Dependency bumps: `mppx` `0.17.0` -> `0.22.1`, `stripe` `23.2.0-beta.1` ->
+  `23.3.0-beta.1`. No schema change.
+- `linkCliVersion` default stays `1.1.0`: link-cli 1.2-1.7 release notes could
+  not be reviewed, so that bump is left for a separate change.
+
 ## 2026.11.03.1
 
 ### Changed
