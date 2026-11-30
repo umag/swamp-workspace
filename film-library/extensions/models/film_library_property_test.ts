@@ -10,6 +10,8 @@ import { listing } from "./film_library_test_helpers.ts";
 
 const ENV_RUNS = Deno.env.get("FC_NUM_RUNS");
 const numRuns = ENV_RUNS ? Number(ENV_RUNS) : 200;
+// Tracker-TLD words: "Beta.Net" is stripped as a domain by the parser.
+const TLD_WORD = /^(com|ru|net|org|tv|info|club|mx)$/i;
 const TECH = /\b(1080p|2160p|720p|x264|x265|bdrip|web-dl|bluray|remux|hevc)\b/i;
 
 Deno.test("parse never throws and never keeps a tech tag in the title", () => {
@@ -27,7 +29,7 @@ Deno.test("parse never throws and never keeps a tech tag in the title", () => {
       // indistinguishable from a WEB tag; see release.ts LEADING_TECH).
       fc.stringMatching(/^[A-Z][a-z]{2,8}( [A-Z][a-z]{2,8}){0,3}$/).filter((
         t,
-      ) => t.split(" ").every((w) => !isTagToken(w))),
+      ) => t.split(" ").every((w) => !isTagToken(w) && !TLD_WORD.test(w))),
       fc.integer({ min: 1920, max: 2030 }),
       fc.constantFrom(
         "1080p.BluRay.x264",

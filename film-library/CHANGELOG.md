@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.11.30.1
+
+### Fixed
+
+- Property test: the title generator no longer emits tracker-TLD words (Net,
+  Club, Info, ...) that the parser legitimately strips as domains. No runtime
+  change.
+
 ## 2026.10.25.10
 
 - Repo-wide republish; no functional change.
