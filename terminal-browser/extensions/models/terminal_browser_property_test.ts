@@ -22,7 +22,10 @@ import {
 
 const numRuns = Number(Deno.env.get("FC_NUM_RUNS") ?? 200);
 
-const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,10}[a-z0-9])?$/);
+// "xn--" labels must be valid punycode; random ones make new URL() throw and
+// normalizeUrl fall back to the raw string, so they are not valid hosts.
+const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,10}[a-z0-9])?$/)
+  .filter((l) => !l.startsWith("xn--"));
 const hostArb = fc.array(label, { minLength: 1, maxLength: 4 })
   .map((l) => l.join(".") + ".test");
 const portArb = fc.integer({ min: 1, max: 65535 });
