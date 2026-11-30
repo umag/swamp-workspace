@@ -107,7 +107,7 @@ const GlobalArgsSchema = z.object({
       "executable runs. Requires an authenticated link-cli device session " +
       "(`link-cli auth login`, US Link account) on the same host.",
   ),
-  linkCliVersion: z.string().default("1.1.0").describe(
+  linkCliVersion: z.string().default("1.7.0").describe(
     "Pinned link-cli version. The MCP initialize serverInfo.version is " +
       "checked against it as DRIFT DETECTION only (a shadow binary can spoof " +
       "it — this is not an integrity guarantee).",
@@ -1110,7 +1110,7 @@ export const model = {
     {
       toVersion: "2026.11.30.1",
       description:
-        "Dependency bump: mppx 0.17.0 -> 0.22.1, stripe 23.2.0-beta.1 -> 23.3.0-beta.1; linkCliVersion default stays 1.1.0; no schema change",
+        "Dependency bump: mppx 0.17.0 -> 0.22.1, stripe 23.2.0-beta.1 -> 23.3.0-beta.1, linkCliVersion default 1.1.0 -> 1.7.0; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

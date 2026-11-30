@@ -5,9 +5,12 @@
 ### Changed
 
 - Dependency bumps: `mppx` `0.17.0` -> `0.22.1`, `stripe` `23.2.0-beta.1` ->
-  `23.3.0-beta.1`. No schema change.
-- `linkCliVersion` default stays `1.1.0`: link-cli 1.2-1.7 release notes could
-  not be reviewed, so that bump is left for a separate change.
+  `23.3.0-beta.1`, `linkCliVersion` default `1.1.0` -> `1.7.0`. No schema
+  change.
+- Hosts running the `link-cli` binary must upgrade to 1.7.0: the version check
+  is fatal. The 1.7.0 MCP surface the model uses is unchanged (same inner tools,
+  streaming set and no read-only annotations), so the fake server and routing
+  table are unchanged apart from the version.
 
 ## 2026.11.03.1
 
