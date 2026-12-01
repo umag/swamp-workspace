@@ -123,6 +123,22 @@ Deno.test("(d) findTab matches any equivalent spelling", () => {
   );
 });
 
+Deno.test("(d) regression: invalid-punycode host falls back to raw input", () => {
+  // Soak seed 217372308 (path 63632:19:15:15:15:15): "xn--a.0.test" is invalid
+  // punycode, so normalizeUrl returns the raw string and a case-changed
+  // spelling cannot match. hostArb excludes such hosts; this pins the fallback.
+  assertEquals(normalizeUrl("xn--a.0.test"), "https://xn--a.0.test");
+  const ls = parseLs(JSON.stringify({
+    browsers: [{
+      key: "1-1",
+      inCurrentTab: true,
+      tabs: [{ id: 2, url: normalizeUrl("xn--a.0.test") }],
+    }],
+  }));
+  assertEquals(findTab(ls.browsers[0], "https://xn--a.0.test")?.id, 2);
+  assertEquals(findTab(ls.browsers[0], "HTTPS://XN--A.0.TEST"), undefined);
+});
+
 Deno.test("(e) parseLs round-trips well-formed browser lists", () => {
   const tab = fc.record({
     id: fc.integer({ min: 1, max: 99 }),
