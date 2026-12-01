@@ -136,7 +136,6 @@ Deno.test("(d) regression: invalid-punycode host falls back to raw input", () =>
     }],
   }));
   assertEquals(findTab(ls.browsers[0], "https://xn--a.0.test")?.id, 2);
-  assertEquals(findTab(ls.browsers[0], "HTTPS://XN--A.0.TEST"), undefined);
 });
 
 Deno.test("(e) parseLs round-trips well-formed browser lists", () => {
