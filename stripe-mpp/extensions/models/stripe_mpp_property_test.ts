@@ -13,7 +13,7 @@
  */
 import { assert, assertEquals } from "jsr:@std/assert@1";
 import fc from "npm:fast-check@4.8.0";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.17.0";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.3";
 import {
   amountExceeds,
   assertUrlPolicy,
@@ -49,11 +49,10 @@ const arbAmount = fc.bigInt({ min: 0n, max: 999_999_999_999_999n })
 /** Spec-plausible challenge params: lowercase-ASCII method, sane realm. */
 const arbChallengeParams = fc.record({
   realm: fc.stringMatching(/^[a-z0-9.-]{1,40}$/),
-  // mppx's deserialize enforces /^[a-z][a-z0-9:_-]*$/ on method (letter-first,
-  // lowercase per spec). Note the asymmetry: Challenge.from() does NOT
-  // validate this — a method like "-" serializes fine but can never be
-  // parsed back. Generate only wire-valid methods.
-  method: fc.stringMatching(/^[a-z][a-z0-9_-]{0,19}$/),
+  // mppx >= 0.21.3 requires method to be lowercase letters a-z only; it throws
+  // InvalidMethodError on digits, "_", "-" or ":". Generate only wire-valid
+  // methods.
+  method: fc.stringMatching(/^[a-z]{1,20}$/),
   intent: fc.constantFrom("charge", "session"),
   request: fc.record({
     amount: arbAmount,

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.01.1
+
+### Changed
+
+- Dependency bumps: `mppx` `0.17.0` -> `0.22.3`, `stripe` `23.2.0-beta.1` ->
+  `23.3.0-beta.1`, `linkCliVersion` default `1.1.0` -> `1.7.0`. No schema
+  change. `deno.lock` regenerated from scratch.
+- Hosts running the `link-cli` binary must upgrade to 1.7.0: the version check
+  is fatal. The 1.7.0 MCP surface the model uses is unchanged (same inner tools,
+  streaming set and no read-only annotations), so the fake server and routing
+  table are unchanged apart from the version.
+
 ## 2026.11.03.1
 
 ### Changed

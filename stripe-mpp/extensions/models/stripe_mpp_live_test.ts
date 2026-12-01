@@ -57,7 +57,7 @@ Deno.test({
       secretKey: "sk_test_placeholder", // not used by the consumer path
       networkId,
       linkCliPath: binPath,
-      linkCliVersion: "1.1.0",
+      linkCliVersion: "1.7.0",
       allowLiveGrants: false, // test mode
     });
 
