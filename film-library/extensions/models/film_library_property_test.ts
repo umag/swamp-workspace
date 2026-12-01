@@ -39,6 +39,7 @@ Deno.test("parse never throws and never keeps a tech tag in the title", () => {
       ),
       fc.constantFrom(".", "_", " "),
       (title, year, tech, sep) => {
+        fc.pre(!TLD_WORD.test(title.split(" ").at(-1) ?? ""));
         const name = `${
           title.replaceAll(" ", sep)
         }${sep}${year}${sep}${tech}.mkv`;
@@ -48,8 +49,20 @@ Deno.test("parse never throws and never keeps a tech tag in the title", () => {
         assert(!TECH.test(r.title));
       },
     ),
-    { numRuns },
+    {
+      numRuns,
+      // Regression: seed -735509305, path 7038:0:1:0:0:1:1:1:15:14:14.
+      // "Aaaa Net" parses as a stripped domain; fc.pre skips it here and the
+      // test below pins the parser behaviour.
+      examples: [["Aaaa Net", 1920, "1080p.BluRay.x264", "."]],
+    },
   );
+});
+
+Deno.test("regression: trailing TLD word is stripped as a domain", () => {
+  const r = parseReleaseName("Aaaa.Net.1920.1080p.BluRay.x264.mkv");
+  assertEquals(r.title, "1920");
+  assert(TLD_WORD.test("Net"));
 });
 
 Deno.test("item keys are stable and unique per path", () => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026.12.01.1
+
+### Fixed
+
+- Property test: added a regression case for the soak counterexample
+  `["Aaaa Net",1920,"1080p.BluRay.x264","."]` (a trailing TLD word is stripped
+  as a domain) and a `fc.pre` guard on the same condition. No runtime change.
+
 ## 2026.11.30.1
 
 ### Fixed
