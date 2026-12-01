@@ -1026,7 +1026,7 @@ async function retrievePaymentIntent(
  * grant, spend by reference) + full seller API. */
 export const model = {
   type: "@magistr/stripe-mpp",
-  version: "2026.11.03.1",
+  version: "2026.12.01.1",
   upgrades: [
     {
       toVersion: "2026.09.19.2",
@@ -1108,7 +1108,7 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
     {
-      toVersion: "2026.11.30.1",
+      toVersion: "2026.12.01.1",
       description:
         "Dependency bump: mppx 0.17.0 -> 0.22.3, stripe 23.2.0-beta.1 -> 23.3.0-beta.1, linkCliVersion default 1.1.0 -> 1.7.0; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
