@@ -381,7 +381,7 @@ const ConfigArgsSchema = z.object({
 /** Swamp model definition for `@magistr/terminal-browser`. */
 export const model = {
   type: "@magistr/terminal-browser",
-  version: "2026.11.24.1",
+  version: "2026.12.01.1",
   globalArguments: GlobalArgsSchema,
   resources: {
     status: {

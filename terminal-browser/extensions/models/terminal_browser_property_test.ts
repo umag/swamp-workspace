@@ -22,7 +22,10 @@ import {
 
 const numRuns = Number(Deno.env.get("FC_NUM_RUNS") ?? 200);
 
-const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,10}[a-z0-9])?$/);
+// "xn--" labels must be valid punycode; random ones make new URL() throw and
+// normalizeUrl fall back to the raw string, so they are not valid hosts.
+const label = fc.stringMatching(/^[a-z0-9]([a-z0-9-]{0,10}[a-z0-9])?$/)
+  .filter((l) => !l.startsWith("xn--"));
 const hostArb = fc.array(label, { minLength: 1, maxLength: 4 })
   .map((l) => l.join(".") + ".test");
 const portArb = fc.integer({ min: 1, max: 65535 });
@@ -118,6 +121,21 @@ Deno.test("(d) findTab matches any equivalent spelling", () => {
     ),
     { numRuns },
   );
+});
+
+Deno.test("(d) regression: invalid-punycode host falls back to raw input", () => {
+  // Soak seed 217372308 (path 63632:19:15:15:15:15): "xn--a.0.test" is invalid
+  // punycode, so normalizeUrl returns the raw string and a case-changed
+  // spelling cannot match. hostArb excludes such hosts; this pins the fallback.
+  assertEquals(normalizeUrl("xn--a.0.test"), "https://xn--a.0.test");
+  const ls = parseLs(JSON.stringify({
+    browsers: [{
+      key: "1-1",
+      inCurrentTab: true,
+      tabs: [{ id: 2, url: normalizeUrl("xn--a.0.test") }],
+    }],
+  }));
+  assertEquals(findTab(ls.browsers[0], "https://xn--a.0.test")?.id, 2);
 });
 
 Deno.test("(e) parseLs round-trips well-formed browser lists", () => {
