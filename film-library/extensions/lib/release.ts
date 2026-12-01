@@ -12,6 +12,9 @@
 //
 // Pure functions only: no I/O, no swamp context.
 
+/** Tracker TLD alternation used to strip domains from release names. */
+export const TRACKER_TLDS = "com|ru|net|org|tv|info|club|mx";
+
 export type ReleaseInfo = {
   title: string;
   altTitles: string[];
@@ -397,7 +400,11 @@ export function parseReleaseName(name: string): ReleaseInfo {
 
   // Tracker domains anywhere ("….fenixclub.com.avi", "Kinozal.TV").
   s = s.replace(
-    /(^|[\s._\[(-])(?:www[._])?([\w-]+)[._](com|ru|net|org|tv|info|club|mx)(?=$|[\s._\])-])/gi,
+    new RegExp(
+      String
+        .raw`(^|[\s._\[(-])(?:www[._])?([\w-]+)[._](${TRACKER_TLDS})(?=$|[\s._\])-])`,
+      "gi",
+    ),
     (m, pre: string, host: string) =>
       host.length >= 4 && techKind(host) === null && !LANG.test(host) &&
         !isYear(host)

@@ -4,17 +4,15 @@
 
 ### Fixed
 
-- Property test: added a regression case for the soak counterexample
-  `["Aaaa Net",1920,"1080p.BluRay.x264","."]` (a trailing TLD word is stripped
-  as a domain) and a `fc.pre` guard on the same condition. No runtime change.
-
-## 2026.11.30.1
-
-### Fixed
-
 - Property test: the title generator no longer emits tracker-TLD words (Net,
-  Club, Info, ...) that the parser legitimately strips as domains. No runtime
-  change.
+  Club, Info, ...) that the parser legitimately strips as domains (soak seed
+  -735509305, counterexample `"Aaaa Net"`). A deterministic regression test pins
+  the behaviour.
+
+### Changed
+
+- `release.ts` exports `TRACKER_TLDS` (same domain-strip regex, no behaviour
+  change) so the property test derives its TLD filter from it.
 
 ## 2026.10.25.10
 
