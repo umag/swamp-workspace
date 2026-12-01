@@ -8,6 +8,7 @@
     "fmt:check": "deno fmt --check",
     "lint": "deno lint"
   },
+  "minimumDependencyAge": "0",
   "imports": { "zod": "npm:zod@4" },
   "compilerOptions": { "noImplicitAny": false },
   "fmt": {

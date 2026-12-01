@@ -39,8 +39,8 @@
  * @module
  */
 import { z } from "npm:zod@4";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.22.1";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.1/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.3";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.3/server";
 import Stripe from "npm:stripe@23.3.0-beta.1";
 // BUNDLE RESOLUTION ONLY — not used by this model's code paths.
 // mppx declares @modelcontextprotocol/sdk as an OPTIONAL peer and reaches for
@@ -1110,7 +1110,7 @@ export const model = {
     {
       toVersion: "2026.11.30.1",
       description:
-        "Dependency bump: mppx 0.17.0 -> 0.22.1, stripe 23.2.0-beta.1 -> 23.3.0-beta.1, linkCliVersion default 1.1.0 -> 1.7.0; no schema change",
+        "Dependency bump: mppx 0.17.0 -> 0.22.3, stripe 23.2.0-beta.1 -> 23.3.0-beta.1, linkCliVersion default 1.1.0 -> 1.7.0; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

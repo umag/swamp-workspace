@@ -1,5 +1,5 @@
 /**
- * Contract tests pinning mppx@0.22.1 behavior to the MPP specs:
+ * Contract tests pinning mppx@0.22.3behavior to the MPP specs:
  *  - draft-ryan-httpauth-payment-01 (the "Payment" HTTP auth scheme)
  *  - mpp-specs draft-stripe-charge-00 (the stripe charge method)
  *
@@ -17,8 +17,8 @@ import {
   assertNotEquals,
   assertRejects,
 } from "jsr:@std/assert@1";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.22.1";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.1/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.3";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.3/server";
 
 // ---------------------------------------------------------------------------
 // Spec fixtures (draft-stripe-charge-00 §request / §credential)
