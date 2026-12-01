@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.01.1
+
+### Fixed
+
+- Property test: the title generator no longer emits tracker-TLD words (Net,
+  Club, Info, ...) that the parser legitimately strips as domains (soak seed
+  -735509305, counterexample `"Aaaa Net"`). A deterministic regression test pins
+  the behaviour.
+
+### Changed
+
+- `release.ts` exports `TRACKER_TLDS` (same domain-strip regex, no behaviour
+  change) so the property test derives its TLD filter from it.
+
 ## 2026.10.25.10
 
 - Repo-wide republish; no functional change.

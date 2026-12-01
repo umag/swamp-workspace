@@ -4,12 +4,14 @@
  */
 import fc from "npm:fast-check@4.8.0";
 import { assert, assertEquals } from "jsr:@std/assert@1.0.13";
-import { isTagToken, parseReleaseName } from "../lib/release.ts";
+import { isTagToken, parseReleaseName, TRACKER_TLDS } from "../lib/release.ts";
 import { classifyRoot, hash8, itemKey, parseListing } from "./film_library.ts";
 import { listing } from "./film_library_test_helpers.ts";
 
 const ENV_RUNS = Deno.env.get("FC_NUM_RUNS");
 const numRuns = ENV_RUNS ? Number(ENV_RUNS) : 200;
+// Tracker-TLD words: "Beta.Net" is stripped as a domain by the parser.
+const TLD_WORD = new RegExp(`^(${TRACKER_TLDS})$`, "i");
 const TECH = /\b(1080p|2160p|720p|x264|x265|bdrip|web-dl|bluray|remux|hevc)\b/i;
 
 Deno.test("parse never throws and never keeps a tech tag in the title", () => {
@@ -27,7 +29,7 @@ Deno.test("parse never throws and never keeps a tech tag in the title", () => {
       // indistinguishable from a WEB tag; see release.ts LEADING_TECH).
       fc.stringMatching(/^[A-Z][a-z]{2,8}( [A-Z][a-z]{2,8}){0,3}$/).filter((
         t,
-      ) => t.split(" ").every((w) => !isTagToken(w))),
+      ) => t.split(" ").every((w) => !isTagToken(w) && !TLD_WORD.test(w))),
       fc.integer({ min: 1920, max: 2030 }),
       fc.constantFrom(
         "1080p.BluRay.x264",
@@ -48,6 +50,12 @@ Deno.test("parse never throws and never keeps a tech tag in the title", () => {
     ),
     { numRuns },
   );
+});
+
+Deno.test("regression (soak seed -735509305): trailing TLD word is stripped as a domain", () => {
+  const r = parseReleaseName("Aaaa.Net.1920.1080p.BluRay.x264.mkv");
+  assertEquals(r.title, "1920");
+  assert(TLD_WORD.test("Net"));
 });
 
 Deno.test("item keys are stable and unique per path", () => {
