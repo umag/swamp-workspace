@@ -1,3 +1,4 @@
+id: de9bef7c-1916-432a-8f7a-d2cbf8c2d3df
 name: "@magistr/fc-bake-snapshot"
 description: >
   Update the agent script in the rootfs, boot a fresh Firecracker VM, wait for

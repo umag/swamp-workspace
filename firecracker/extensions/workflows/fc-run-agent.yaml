@@ -1,3 +1,4 @@
+id: 57fda9b6-d88f-4c31-9f98-d7f2ed8ab513
 name: "@magistr/fc-run-agent"
 description: >
   Run a Claude Code agent task inside a Firecracker microVM.
