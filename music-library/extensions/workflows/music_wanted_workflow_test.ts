@@ -152,13 +152,14 @@ Deno.test("music-wanted workflow: name is exactly @magistr/music-wanted-sequence
   assertEquals(doc.name, "@magistr/music-wanted-sequence");
 });
 
-Deno.test("music-wanted workflow: carries no top-level id key -- that is what leaves it unregistered until `swamp workflow create`", async () => {
+Deno.test("music-wanted workflow: carries a top-level string id -- the extension workflow-schema check blocks a push without one", async () => {
   const raw = await readRawWorkflow();
   const doc = parseYaml(raw) as Record<string, unknown>;
   assert(
-    !("id" in doc),
-    "a packaged workflow must not carry an id: a file with no id is not " +
-      "registered by `extension pull` / `extension source add` under any name",
+    typeof doc.id === "string" && doc.id.length > 0,
+    "a packaged workflow must carry a top-level string id: since swamp " +
+      "20261207 `swamp extension quality` fails the workflow-schema check " +
+      "without one",
   );
 });
 
