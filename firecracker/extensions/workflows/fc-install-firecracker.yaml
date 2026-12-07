@@ -1,3 +1,4 @@
+id: 37f6d7b7-91e7-47dc-85a7-2addee5b2b68
 name: "@magistr/fc-install-firecracker"
 description: >
   Download and install the latest Firecracker binary on the remote host.
