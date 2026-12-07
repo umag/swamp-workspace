@@ -1026,7 +1026,7 @@ async function retrievePaymentIntent(
  * grant, spend by reference) + full seller API. */
 export const model = {
   type: "@magistr/stripe-mpp",
-  version: "2026.12.01.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.09.19.2",
