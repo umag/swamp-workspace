@@ -163,6 +163,8 @@ credentials and its Link session as separate stores.
 
 ## Upstream pins
 
-The model pins `mppx@0.22.3` + `stripe@23.3.0-beta.1` (preview channels). A
+The model pins exact `mppx` and `stripe` versions (preview channels) in its
+`npm:` imports and a `linkCliVersion` default in `stripe_mpp.ts`; read them
+there. The link-cli version check is fatal, so install the pinned link-cli. A
 GitHub Actions cron raises an issue in the workspace repo when the pins go
 stale; bumps must pass the contract tests in `stripe_mpp_test.ts` first.
