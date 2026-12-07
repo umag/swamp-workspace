@@ -39,8 +39,8 @@
  * @module
  */
 import { z } from "npm:zod@4";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.22.3";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.3/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.7";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.7/server";
 import Stripe from "npm:stripe@23.3.0-beta.1";
 // BUNDLE RESOLUTION ONLY — not used by this model's code paths.
 // mppx declares @modelcontextprotocol/sdk as an OPTIONAL peer and reaches for
@@ -107,7 +107,7 @@ const GlobalArgsSchema = z.object({
       "executable runs. Requires an authenticated link-cli device session " +
       "(`link-cli auth login`, US Link account) on the same host.",
   ),
-  linkCliVersion: z.string().default("1.7.0").describe(
+  linkCliVersion: z.string().default("1.7.1").describe(
     "Pinned link-cli version. The MCP initialize serverInfo.version is " +
       "checked against it as DRIFT DETECTION only (a shadow binary can spoof " +
       "it — this is not an integrity guarantee).",
@@ -1111,6 +1111,12 @@ export const model = {
       toVersion: "2026.12.01.1",
       description:
         "Dependency bump: mppx 0.17.0 -> 0.22.3, stripe 23.2.0-beta.1 -> 23.3.0-beta.1, linkCliVersion default 1.1.0 -> 1.7.0; no schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.07.1",
+      description:
+        "Dependency bump: mppx 0.22.3 -> 0.22.7, linkCliVersion default 1.7.0 -> 1.7.1; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

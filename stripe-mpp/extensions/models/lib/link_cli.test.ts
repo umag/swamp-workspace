@@ -27,7 +27,7 @@ import {
 
 const CFG: LinkCliConfig = {
   binPath: "/opt/link-cli/link-cli",
-  version: "1.7.0",
+  version: "1.7.1",
   test: true,
 };
 
