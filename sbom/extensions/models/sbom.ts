@@ -324,7 +324,94 @@ export type Target =
     version: string;
     raw: string;
   }
-  | { kind: "host"; host: string; user?: string; port?: number; raw: string };
+  | { kind: "host"; host: string; user?: string; port?: number; raw: string }
+  | {
+    kind: "container";
+    host: string;
+    user?: string;
+    port?: number;
+    container: string;
+    raw: string;
+  };
+
+/** What a timeline groups scans by, and the version each scan saw. */
+export interface Asset {
+  name: string;
+  version: string;
+  /** "running" when read from a live container or host, else "artifact". */
+  observed: "running" | "artifact";
+}
+
+/**
+ * Image repository of an image reference, normalised the way Docker resolves
+ * it: scheme prefixes, tag and digest dropped; `docker.io/library/` and
+ * `docker.io/` removed. `traefik:v3.6` → `traefik`, `ghcr.io/o/a@sha256:…` →
+ * `ghcr.io/o/a`.
+ */
+export function imageRepository(ref: string): string {
+  let r = ref.replace(
+    /^(registry|docker|podman|oci-archive|docker-archive):/,
+    "",
+  );
+  r = r.split("@")[0];
+  const slash = r.lastIndexOf("/");
+  const colon = r.lastIndexOf(":");
+  if (colon > slash) r = r.slice(0, colon);
+  r = r.replace(/^(index\.)?docker\.io\//, "").replace(/^library\//, "");
+  return r.toLowerCase();
+}
+
+/** Tag of an image reference, else a short digest, else "". */
+export function imageVersion(ref: string): string {
+  const r = ref.replace(/^(registry|docker|podman):/, "");
+  const [name, digest] = r.split("@");
+  const slash = name.lastIndexOf("/");
+  const colon = name.lastIndexOf(":");
+  if (colon > slash) return name.slice(colon + 1);
+  return digest ? digest.replace(/^sha256:/, "").slice(0, 12) : "";
+}
+
+/** The asset a scan belongs to and the version it saw, for every target kind. */
+export function assetOf(
+  t: Target,
+  root: { name: string; version: string },
+  extra: { runningKernel?: string; imageRef?: string } = {},
+): Asset {
+  switch (t.kind) {
+    case "image":
+      return {
+        name: imageRepository(t.ref),
+        version: imageVersion(t.ref) || root.version,
+        observed: "artifact",
+      };
+    case "container": {
+      const ref = extra.imageRef ?? "";
+      return {
+        name: imageRepository(ref) || t.container,
+        version: root.version || imageVersion(ref),
+        observed: "running",
+      };
+    }
+    case "host":
+      return {
+        name: t.host,
+        version: [root.version, extra.runningKernel].filter(Boolean).join(
+          " · ",
+        ),
+        observed: "running",
+      };
+    case "package":
+      return {
+        name: `${t.ecosystem}/${t.name}`,
+        version: t.version,
+        observed: "artifact",
+      };
+    case "repo":
+      return { name: t.url, version: root.version, observed: "artifact" };
+    case "path":
+      return { name: t.path, version: root.version, observed: "artifact" };
+  }
+}
 
 const PURL_ECOSYSTEM: Record<string, string> = {
   npm: "npm",
@@ -364,6 +451,23 @@ export function parseTarget(raw: string): Target {
       ecosystem: eco,
       name,
       version: decodeURIComponent(m[3]),
+      raw: t,
+    };
+  }
+  if (t.startsWith("container+ssh://")) {
+    const u = new URL(t.replace(/^container\+/, ""));
+    const container = decodeURIComponent(u.pathname.replace(/^\//, ""));
+    if (!u.hostname || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(container)) {
+      throw new Error(
+        `container target is container+ssh://[user@]host[:port]/<container>: ${t}`,
+      );
+    }
+    return {
+      kind: "container",
+      host: u.hostname,
+      user: u.username || undefined,
+      port: u.port ? Number(u.port) : undefined,
+      container,
       raw: t,
     };
   }
@@ -440,6 +544,8 @@ interface Catalog {
   complete?: boolean;
   /** Full kernel-module facts (ssh targets only), for triage. */
   modules?: ModuleFacts;
+  /** Image reference a scanned container runs. */
+  imageRef?: string;
 }
 
 async function syftCatalog(
@@ -737,7 +843,73 @@ async function catalog(
       return await packageCatalog(deps, g, t, signal);
     case "host":
       return await hostCatalog(deps, g, t, signal);
+    case "container":
+      return await containerCatalog(deps, g, t, signal);
   }
+}
+
+/**
+ * The image a running container uses, read from the host with `docker
+ * inspect`: its configured reference, image id and repo digests.
+ */
+export function parseContainerInspect(out: string): {
+  imageRef: string;
+  imageId: string;
+  repoDigests: string[];
+} {
+  const [imageRef = "", imageId = "", digests = "[]"] = out.trim().split("\n");
+  let repoDigests: string[] = [];
+  try {
+    repoDigests = JSON.parse(digests) as string[];
+  } catch {
+    repoDigests = [];
+  }
+  return { imageRef: imageRef.trim(), imageId: imageId.trim(), repoDigests };
+}
+
+async function containerCatalog(
+  deps: Deps,
+  g: GlobalArgs,
+  t: Extract<Target, { kind: "container" }>,
+  signal?: AbortSignal,
+): Promise<Catalog> {
+  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
+  if (g.sshIdentityFile) args.push("-i", g.sshIdentityFile);
+  if (t.port) args.push("-p", String(t.port));
+  args.push(t.user ? `${t.user}@${t.host}` : t.host);
+  // The container name is validated to [A-Za-z0-9_.-] by parseTarget.
+  args.push(
+    `img=$(docker inspect -f '{{.Image}}' ${t.container}) && ` +
+      `docker inspect -f '{{.Config.Image}}' ${t.container} && echo "$img" && ` +
+      `docker image inspect -f '{{json .RepoDigests}}' "$img"`,
+  );
+  const info = parseContainerInspect(await must(deps, "ssh", args, { signal }));
+  if (!info.imageRef) {
+    throw new Error(`${t.host}/${t.container}: docker inspect gave no image`);
+  }
+  const repo = imageRepository(info.imageRef);
+  const pinned = info.repoDigests.find((d) => imageRepository(d) === repo) ??
+    info.repoDigests[0];
+  // Scan the exact running image by digest from its registry; a locally
+  // built image has no repo digest and cannot be fetched from here.
+  if (!pinned) {
+    throw new Error(
+      `${t.container} runs ${info.imageRef} (${info.imageId}) with no registry digest: scan it on the host instead`,
+    );
+  }
+  const root = rootNode(t.container, imageVersion(info.imageRef), "container");
+  root.properties["container:host"] = t.host;
+  root.properties["container:imageRef"] = info.imageRef;
+  root.properties["container:imageDigest"] = pinned.split("@")[1] ?? "";
+  const cat = await syftCatalog(
+    deps,
+    g,
+    `registry:${pinned}`,
+    root,
+    undefined,
+    signal,
+  );
+  return { ...cat, imageRef: info.imageRef };
 }
 
 // ---------------------------------------------------------------------------
@@ -776,7 +948,14 @@ const VulnEntrySchema = z.object({
 /** Summary of one scanned target (the `sbom` resource). */
 export const SbomSummarySchema = z.object({
   target: z.string(),
-  kind: z.enum(["image", "path", "repo", "package", "host"]),
+  kind: z.enum(["image", "path", "repo", "package", "host", "container"]),
+  asset: z.object({
+    name: z.string(),
+    version: z.string(),
+    observed: z.enum(["running", "artifact"]),
+  }).optional().describe(
+    "What the timeline groups scans by (image repository, host, package, repo) and the version this scan saw",
+  ),
   root: z.object({ name: z.string(), version: z.string() }),
   distro: z.string().optional(),
   components: z.number(),
@@ -923,7 +1102,8 @@ export async function scanTarget(
   const graph = cat.graph;
   const tools: Record<string, string> = {};
   if (
-    target.kind === "image" || target.kind === "path" || target.kind === "repo"
+    target.kind === "image" || target.kind === "path" ||
+    target.kind === "repo" || target.kind === "container"
   ) {
     tools.syft = g.syftBinary ? "custom" : g.syftVersion;
   }
@@ -998,6 +1178,12 @@ export async function scanTarget(
       }),
     };
   }
+  const rootNow = graph.nodes.get(graph.root)!;
+  const asset = assetOf(
+    target,
+    { name: rootNow.name, version: rootNow.version },
+    { runningKernel: cat.host?.runningKernel, imageRef: cat.imageRef },
+  );
   let findings: Finding[] = [];
   let triageSummary: SbomSummary["triage"];
   let snapshot: Snapshot | undefined;
@@ -1008,7 +1194,8 @@ export async function scanTarget(
     ).filter((id) => id.startsWith("GO-"));
     findings = triage(graph, {
       kind: target.kind,
-      targetOs: target.kind === "image" || target.kind === "host"
+      targetOs: target.kind === "image" || target.kind === "host" ||
+          target.kind === "container"
         ? "linux"
         : undefined,
       runningKernelRelease: cat.host
@@ -1022,6 +1209,7 @@ export async function scanTarget(
     snapshot = buildSnapshot(graph, findings, {
       target: raw,
       scannedAt,
+      asset,
       runningKernel: cat.host?.runningKernel,
       kernels: cat.host?.kernels.map((k) => k.release),
     });
@@ -1042,6 +1230,7 @@ export async function scanTarget(
       target: raw,
       kind: target.kind,
       root: { name: root.name, version: root.version },
+      asset,
       distro: cat.distro
         ? `${cat.distro.id} ${cat.distro.versionID}`.trim()
         : undefined,
@@ -1298,6 +1487,11 @@ export async function toolsImpl(
 export const SnapshotSchema = z.object({
   target: z.string(),
   scannedAt: z.string(),
+  asset: z.object({
+    name: z.string(),
+    version: z.string(),
+    observed: z.enum(["running", "artifact"]),
+  }).optional(),
   components: z.array(z.string()).describe("purls present in the target"),
   findings: z.array(
     z.tuple([z.string(), z.string(), z.string(), z.array(z.number())]),

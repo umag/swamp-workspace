@@ -282,3 +282,108 @@ Deno.test("model declares scan, diff and tools", () => {
     model.methods.scan.arguments.safeParse({ targets: [] }).success === false,
   );
 });
+
+Deno.test("assets: one timeline per software, versions from each target kind", async () => {
+  const { assetOf, imageRepository, imageVersion } = await import("./sbom.ts");
+  assertEquals(imageRepository("traefik:v3.6"), "traefik");
+  assertEquals(
+    imageRepository("registry:docker.io/library/traefik:v3.7.22"),
+    "traefik",
+  );
+  assertEquals(imageRepository("ghcr.io/o/app@sha256:abc"), "ghcr.io/o/app");
+  assertEquals(imageRepository("localhost:5000/x:1"), "localhost:5000/x");
+  assertEquals(imageVersion("traefik:v3.7.22"), "v3.7.22");
+  assertEquals(
+    imageVersion("ghcr.io/o/app@sha256:0123456789abcdef"),
+    "0123456789ab",
+  );
+  const r = { name: "x", version: "" };
+  assertEquals(assetOf(parseTarget("traefik:v3.6"), r).name, "traefik");
+  assertEquals(
+    assetOf(parseTarget("traefik:v3.7.22"), r).name,
+    assetOf(parseTarget("registry:traefik:v3.6"), r).name,
+  );
+  assertEquals(assetOf(parseTarget("pkg:npm/express@4.21.2"), r), {
+    name: "npm/express",
+    version: "4.21.2",
+    observed: "artifact",
+  });
+  assertEquals(
+    assetOf(parseTarget("ssh://root@h"), {
+      name: "h",
+      version: "Ubuntu 26.04.1 LTS",
+    }, {
+      runningKernel: "7.0.0-48-generic",
+    }),
+    {
+      name: "h",
+      version: "Ubuntu 26.04.1 LTS · 7.0.0-48-generic",
+      observed: "running",
+    },
+  );
+  const c = parseTarget("container+ssh://root@10.0.0.2/traefik");
+  assertEquals(c.kind === "container" && [c.host, c.container], [
+    "10.0.0.2",
+    "traefik",
+  ]);
+  assertEquals(
+    assetOf(c, { name: "traefik", version: "v3.7.22" }, {
+      imageRef: "traefik:v3.7.22",
+    }),
+    { name: "traefik", version: "v3.7.22", observed: "running" },
+  );
+});
+
+Deno.test("container target: rejects hostile names; scans the running image by digest", async () => {
+  for (
+    const bad of [
+      "container+ssh://h/a;b",
+      "container+ssh://h/",
+      "container+ssh://h/$(x)",
+    ]
+  ) {
+    let threw = false;
+    try {
+      parseTarget(bad);
+    } catch {
+      threw = true;
+    }
+    assert(threw, bad);
+  }
+  const calls: string[][] = [];
+  const run: CommandRunner = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    if (cmd === "ssh") {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: 'traefik:v3.7.22\nsha256:img\n["traefik@sha256:aaa"]\n',
+      });
+    }
+    return Promise.resolve({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({ artifacts: [], source: { version: "" } }),
+    });
+  };
+  const deps: Deps = {
+    run,
+    fetcher: noFetch,
+    download: () => Promise.resolve(),
+  };
+  const { ctx, resources } = fakeContext();
+  const target = "container+ssh://root@10.0.0.2/traefik";
+  await scanImpl(deps, { targets: [target], vulns: false }, ctx);
+  assertEquals(calls[1].slice(0, 3), [
+    "/bin/syft",
+    "scan",
+    "registry:traefik@sha256:aaa",
+  ]);
+  const s = resources[`sbom/${await targetKey(target)}`];
+  assertEquals(s.kind, "container");
+  assertEquals(s.asset, {
+    name: "traefik",
+    version: "v3.7.22",
+    observed: "running",
+  });
+});

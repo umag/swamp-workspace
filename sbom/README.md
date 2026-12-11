@@ -39,6 +39,7 @@ them.
 | `https://github.com/o/r.git#v1.2`, `git+https://…`, `git@…`                                                           | git repo (shallow clone of the ref)     |
 | `pkg:npm/express@4.21.2`, `pkg:pypi/requests@2.32.3`, `pkg:maven/g/a@v`, `pkg:cargo/…`, `pkg:nuget/…`, `pkg:golang/…` | registry package                        |
 | `ssh://root@host:22`                                                                                                  | live Debian/Ubuntu host (dpkg)          |
+| `container+ssh://root@host/<container>`                                                                               | running container (exact image digest)  |
 
 ## Usage
 
@@ -79,6 +80,26 @@ is read from the host, none is inferred:
 ```bash
 swamp data query 'behavior("sbom") && specName == "sbom"' \
   --select 'attributes.vulns.bySeverity'
+```
+
+## Assets and running containers
+
+Every scan records `asset`: what the timeline groups by, and the version the
+scan saw.
+
+| Target                              | Asset                        | Version                                   |
+| ----------------------------------- | ---------------------------- | ----------------------------------------- |
+| image `traefik:v3.6`                | image repository (`traefik`) | tag or short digest                       |
+| `container+ssh://root@host/traefik` | the image repository it runs | the running tag (scanned by exact digest) |
+| `ssh://root@host`                   | the host                     | OS release · running kernel               |
+| `pkg:npm/express@4.21.2`            | `npm/express`                | `4.21.2`                                  |
+| git repo / directory                | URL / path                   | ref@commit / scanned version              |
+
+`observed` is `running` for containers and hosts. Add a container scan after
+each upgrade, so every version change shows up on the timeline:
+
+```bash
+swamp workflow run sbom-scan --input 'targets=["container+ssh://root@host/traefik"]'
 ```
 
 ## Triage

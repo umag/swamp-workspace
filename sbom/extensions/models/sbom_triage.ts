@@ -144,7 +144,7 @@ export interface ModuleFacts {
 export interface TriageFacts {
   /** "linux" for images and hosts; undefined when unknown (dirs, packages). */
   targetOs?: string;
-  kind: "image" | "path" | "repo" | "package" | "host";
+  kind: "image" | "path" | "repo" | "package" | "host" | "container";
   runningKernelRelease?: string;
   modules?: ModuleFacts;
   /** Go advisory id → OSes it is limited to (empty = all OSes). */
@@ -544,6 +544,7 @@ export interface Snapshot {
   buckets: Record<Bucket, { findings: number; uniqueVulns: number }>;
   bySeverity: Record<string, number>;
   host?: { runningKernel: string; kernels: string[] };
+  asset?: { name: string; version: string; observed: "running" | "artifact" };
 }
 
 /** Build the snapshot of one scan. */
@@ -553,6 +554,7 @@ export function buildSnapshot(
   meta: {
     target: string;
     scannedAt: string;
+    asset?: Snapshot["asset"];
     runningKernel?: string;
     kernels?: string[];
   },
@@ -590,6 +592,7 @@ export function buildSnapshot(
     findings: [...grouped.values()].sort((a, b) => a[0].localeCompare(b[0])),
     buckets,
     bySeverity,
+    asset: meta.asset,
     host: meta.runningKernel
       ? { runningKernel: meta.runningKernel, kernels: meta.kernels ?? [] }
       : undefined,
