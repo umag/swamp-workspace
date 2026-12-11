@@ -29,6 +29,9 @@ paths:
 models:
   - extensions/models/sbom.ts
 
+apps:
+  - extensions/apps/sbom-explorer
+
 additionalFiles:
   - README.md
   - LICENSE.md

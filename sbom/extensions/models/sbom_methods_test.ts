@@ -276,8 +276,13 @@ Deno.test("scan reports every failed target after writing the good ones", async 
   assert(String(err).includes("Permission denied"));
 });
 
-Deno.test("model declares scan, diff and tools", () => {
-  assertEquals(Object.keys(model.methods).sort(), ["diff", "scan", "tools"]);
+Deno.test("model declares scan, diff, fleet and tools", () => {
+  assertEquals(Object.keys(model.methods).sort(), [
+    "diff",
+    "fleet",
+    "scan",
+    "tools",
+  ]);
   assert(
     model.methods.scan.arguments.safeParse({ targets: [] }).success === false,
   );
@@ -386,4 +391,153 @@ Deno.test("container target: rejects hostile names; scans the running image by d
     version: "v3.7.22",
     observed: "running",
   });
+});
+
+Deno.test("fleet: discovers dpkg + containers per host, excludes, reuses unchanged graphs", async () => {
+  const { fleetImpl, parseFleetProbe } = await import("./sbom.ts");
+  assertEquals(parseFleetProbe("DPKG=1\nC=traefik\nC=bad;name\nC=immich\n"), {
+    dpkg: true,
+    containers: ["immich", "traefik"],
+  });
+  const vdr = {
+    metadata: {
+      component: {
+        "bom-ref": "target:traefik",
+        type: "container",
+        name: "traefik",
+        version: "v3.7.22",
+        properties: [{ name: "scan:distro", value: "alpine:3.25.0" }],
+      },
+    },
+    components: [{
+      "bom-ref": "pkg:apk/alpine/musl@1.2.6-r7",
+      type: "library",
+      name: "musl",
+      version: "1.2.6-r7",
+      purl: "pkg:apk/alpine/musl@1.2.6-r7",
+      properties: [{ name: "swamp-sbom:present", value: "true" }],
+    }],
+    dependencies: [{
+      ref: "target:traefik",
+      dependsOn: ["pkg:apk/alpine/musl@1.2.6-r7"],
+    }],
+  };
+  const calls: string[][] = [];
+  const run: CommandRunner = (cmd, args) => {
+    calls.push([cmd, ...args]);
+    const last = args[args.length - 1] ?? "";
+    if (cmd === "ssh" && last.includes("dpkg-query >/dev/null")) {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: "C=traefik\nC=skipme\n",
+      });
+    }
+    if (cmd === "ssh" && last.includes("docker inspect")) {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: 'traefik:v3.7.22\nsha256:img\n["traefik@sha256:same"]\n',
+      });
+    }
+    if (args[0] === "version") {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: '{"version":"1"}',
+      });
+    }
+    return Promise.resolve({ code: 0, stderr: "", stdout: '{"matches":[]}' });
+  };
+  const deps: Deps = {
+    run,
+    fetcher: noFetch,
+    download: () => Promise.resolve(),
+  };
+  const { ctx, resources } = fakeContext();
+  const target = "container+ssh://root@h/traefik";
+  const key = await targetKey(target);
+  const full = {
+    ...ctx,
+    modelType: "@magistr/sbom",
+    modelId: "m1",
+    readResource: (name: string) =>
+      Promise.resolve(name === key ? { fingerprint: "sha256:same" } : null),
+    dataRepository: {
+      findByName: () => Promise.resolve(null),
+      getContent: (_t: string, _m: string, name: string) =>
+        Promise.resolve(
+          name === `${key}.vdr`
+            ? new TextEncoder().encode(JSON.stringify(vdr))
+            : null,
+        ),
+    },
+  };
+  await fleetImpl(deps, { hosts: ["ssh://root@h"], exclude: ["skipme"] }, full);
+  const f = resources["fleet/fleet"] as {
+    hosts: Array<{ targets: string[] }>;
+    counts: Record<string, number>;
+  };
+  assertEquals(f.hosts[0].targets, [target]);
+  assertEquals(f.counts, {
+    targets: 1,
+    rebuilt: 0,
+    reused: 1,
+    failed: 0,
+    hostsFailed: 0,
+  });
+  assert(!calls.some((c) => c[0] === "/bin/syft"), "reused graph: no syft run");
+  const s = resources[`sbom/${key}`];
+  assertEquals(s.graph, "reused");
+  assertEquals(s.components, 1);
+  const grype = calls.find((c) =>
+    c[0] === "/bin/grype" && c[1].startsWith("sbom:")
+  )!;
+  assert(
+    grype.includes("alpine:3.25.0"),
+    "distro carried through the reused graph",
+  );
+});
+
+Deno.test("fleet: a changed digest rebuilds; a local image streams through docker save", async () => {
+  const { fleetImpl } = await import("./sbom.ts");
+  const calls: string[][] = [];
+  const run: CommandRunner = (cmd, args, opts) => {
+    calls.push([cmd, ...args]);
+    const last = args[args.length - 1] ?? "";
+    if (cmd === "ssh" && last.includes("dpkg-query >/dev/null")) {
+      return Promise.resolve({ code: 0, stderr: "", stdout: "C=local\n" });
+    }
+    if (cmd === "ssh" && last.includes("docker inspect")) {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: "app:local\nsha256:imgid\n[]\n",
+      });
+    }
+    if (cmd === "sh") {
+      assertEquals(last, "docker save sha256:imgid");
+      assert(opts?.env?.SBOM_OUT?.endsWith("image.tar"));
+      return Promise.resolve({ code: 0, stderr: "", stdout: "" });
+    }
+    return Promise.resolve({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({ artifacts: [] }),
+    });
+  };
+  const deps: Deps = {
+    run,
+    fetcher: noFetch,
+    download: () => Promise.resolve(),
+  };
+  const { ctx, resources } = fakeContext();
+  await fleetImpl(deps, { hosts: ["ssh://h"], vulns: false }, {
+    ...ctx,
+    readResource: () => Promise.resolve({ fingerprint: "sha256:older" }),
+  });
+  const syft = calls.find((c) => c[0] === "/bin/syft")!;
+  assert(syft[2].startsWith("docker-archive:"), syft[2]);
+  const s = resources[`sbom/${await targetKey("container+ssh://h/local")}`];
+  assertEquals([s.graph, s.fingerprint], ["rebuilt", "sha256:imgid"]);
 });

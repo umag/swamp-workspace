@@ -102,6 +102,39 @@ each upgrade, so every version change shows up on the timeline:
 swamp workflow run sbom-scan --input 'targets=["container+ssh://root@host/traefik"]'
 ```
 
+## Fleet: all software on your hosts
+
+`fleet` discovers what runs on each host and scans all of it in one run:
+
+- the host's OS packages, when it has dpkg (`ssh://user@host`)
+- every running Docker container (`container+ssh://user@host/<name>`)
+
+```bash
+swamp behavior run sbom fleet \
+  --input 'hosts=["ssh://root@unraid","ssh://root@droplet"]' \
+  --input 'exclude=["some-container"]'
+```
+
+A dependency graph is rebuilt only when its **fingerprint** changes: the
+container's image digest, or the local image id for an image built on the host.
+When the fingerprint is unchanged, the graph comes back from the previous VDR
+and only vulnerabilities and triage are refreshed, so new CVEs still show up
+without pulling the image again. Images without a registry digest are streamed
+from the host with `docker save`. Hosts are always re-read (dpkg-query is
+cheap). Each scan's summary says `graph: rebuilt` or `graph: reused`, and the
+`fleet` record lists every target with its result.
+
+## App: SBOM Explorer
+
+`@magistr/sbom-explorer` ships with the extension. It shows one timeline per
+asset, marks each version change with what it fixed, and has the triage buckets,
+the action list, a findings map, scan-to-scan changes and host facts. Approve it
+on the serve that holds the scan data:
+
+```bash
+swamp app approve @magistr/sbom-explorer --server https://<your-serve>
+```
+
 ## Triage
 
 Every finding (one vulnerability on one component) goes into exactly one bucket.

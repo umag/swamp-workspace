@@ -33,6 +33,7 @@ import {
   DPKG_FORMAT,
   fetchDepsDev,
   type Fetcher,
+  fromCycloneDx,
   gapFill,
   type GapFillResult,
   type Graph,
@@ -124,6 +125,12 @@ interface ExecContext {
       name: string,
       version?: number,
     ) => Promise<{ version: number } | null>;
+    getContent?: (
+      type: string,
+      modelId: string,
+      name: string,
+      version?: number,
+    ) => Promise<Uint8Array | null>;
   };
 }
 
@@ -546,6 +553,10 @@ interface Catalog {
   modules?: ModuleFacts;
   /** Image reference a scanned container runs. */
   imageRef?: string;
+  /** What decides a graph rebuild (container image digest or id). */
+  fingerprint?: string;
+  /** The graph came from the previous scan (fingerprint unchanged). */
+  reused?: boolean;
 }
 
 async function syftCatalog(
@@ -791,6 +802,7 @@ async function catalog(
   t: Target,
   platform: string | null | undefined,
   signal?: AbortSignal,
+  prior?: PriorLookup,
 ): Promise<Catalog> {
   switch (t.kind) {
     case "image":
@@ -844,7 +856,7 @@ async function catalog(
     case "host":
       return await hostCatalog(deps, g, t, signal);
     case "container":
-      return await containerCatalog(deps, g, t, signal);
+      return await containerCatalog(deps, g, t, signal, prior);
   }
 }
 
@@ -867,49 +879,110 @@ export function parseContainerInspect(out: string): {
   return { imageRef: imageRef.trim(), imageId: imageId.trim(), repoDigests };
 }
 
+/** What the previous scan of a target left: its fingerprint and VDR. */
+export interface Prior {
+  fingerprint?: string;
+  vdr?: Record<string, unknown>;
+}
+
+/** Looks up the previous scan of the current target, when reuse is on. */
+export type PriorLookup = () => Promise<Prior | null>;
+
+function sshArgs(
+  g: GlobalArgs,
+  t: { host: string; user?: string; port?: number },
+): string[] {
+  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
+  if (g.sshIdentityFile) args.push("-i", g.sshIdentityFile);
+  if (t.port) args.push("-p", String(t.port));
+  args.push(t.user ? `${t.user}@${t.host}` : t.host);
+  return args;
+}
+
+/** Rebuild the catalog from the previous scan's VDR (same image digest). */
+function reusedCatalog(vdr: Record<string, unknown>): Catalog {
+  const graph = fromCycloneDx(vdr);
+  const root = graph.nodes.get(graph.root)!;
+  const d = /^([^:]+):(.*)$/.exec(root.properties["scan:distro"] ?? "");
+  return {
+    graph,
+    distro: d ? { id: d[1], versionID: d[2], name: d[1] } : undefined,
+    goAddMissing: false,
+    complete: true,
+    reused: true,
+  };
+}
+
 async function containerCatalog(
   deps: Deps,
   g: GlobalArgs,
   t: Extract<Target, { kind: "container" }>,
   signal?: AbortSignal,
+  prior?: PriorLookup,
 ): Promise<Catalog> {
-  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
-  if (g.sshIdentityFile) args.push("-i", g.sshIdentityFile);
-  if (t.port) args.push("-p", String(t.port));
-  args.push(t.user ? `${t.user}@${t.host}` : t.host);
   // The container name is validated to [A-Za-z0-9_.-] by parseTarget.
-  args.push(
-    `img=$(docker inspect -f '{{.Image}}' ${t.container}) && ` +
+  const info = parseContainerInspect(
+    await must(deps, "ssh", [
+      ...sshArgs(g, t),
+      `img=$(docker inspect -f '{{.Image}}' ${t.container}) && ` +
       `docker inspect -f '{{.Config.Image}}' ${t.container} && echo "$img" && ` +
       `docker image inspect -f '{{json .RepoDigests}}' "$img"`,
+    ], { signal }),
   );
-  const info = parseContainerInspect(await must(deps, "ssh", args, { signal }));
   if (!info.imageRef) {
     throw new Error(`${t.host}/${t.container}: docker inspect gave no image`);
   }
   const repo = imageRepository(info.imageRef);
   const pinned = info.repoDigests.find((d) => imageRepository(d) === repo) ??
     info.repoDigests[0];
-  // Scan the exact running image by digest from its registry; a locally
-  // built image has no repo digest and cannot be fetched from here.
-  if (!pinned) {
-    throw new Error(
-      `${t.container} runs ${info.imageRef} (${info.imageId}) with no registry digest: scan it on the host instead`,
-    );
+  // The fingerprint is what decides a rebuild: the registry digest, or the
+  // local image id for an image built on the host.
+  const fingerprint = pinned ? pinned.split("@")[1] : info.imageId;
+  const base = { imageRef: info.imageRef, fingerprint };
+
+  const prev = prior ? await prior() : null;
+  if (prev?.fingerprint === fingerprint && prev.vdr) {
+    return { ...reusedCatalog(prev.vdr), ...base };
   }
+
   const root = rootNode(t.container, imageVersion(info.imageRef), "container");
   root.properties["container:host"] = t.host;
   root.properties["container:imageRef"] = info.imageRef;
-  root.properties["container:imageDigest"] = pinned.split("@")[1] ?? "";
-  const cat = await syftCatalog(
-    deps,
-    g,
-    `registry:${pinned}`,
-    root,
-    undefined,
-    signal,
-  );
-  return { ...cat, imageRef: info.imageRef };
+  root.properties["container:imageDigest"] = fingerprint;
+  if (pinned) {
+    const cat = await syftCatalog(
+      deps,
+      g,
+      `registry:${pinned}`,
+      root,
+      undefined,
+      signal,
+    );
+    return { ...cat, ...base };
+  }
+  // Built on the host: no registry has it. Stream it with docker save.
+  const dir = await Deno.makeTempDir({ prefix: "swamp-sbom-image-" });
+  try {
+    const file = `${dir}/image.tar`;
+    await must(deps, "sh", [
+      "-c",
+      'ssh "$@" > "$SBOM_OUT"',
+      "sh",
+      ...sshArgs(g, t),
+      `docker save ${info.imageId}`,
+    ], { env: { SBOM_OUT: file }, signal });
+    const cat = await syftCatalog(
+      deps,
+      g,
+      `docker-archive:${file}`,
+      root,
+      undefined,
+      signal,
+    );
+    return { ...cat, ...base };
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -931,6 +1004,9 @@ const ScanArgsSchema = z.object({
   ),
   maxLookups: z.number().int().min(0).default(5000).describe(
     "Cap on gap-fill lookups per target",
+  ),
+  reuseGraph: z.boolean().default(true).describe(
+    "Reuse the previous dependency graph when the fingerprint (image digest) is unchanged; false rebuilds every graph",
   ),
 });
 
@@ -955,6 +1031,12 @@ export const SbomSummarySchema = z.object({
     observed: z.enum(["running", "artifact"]),
   }).optional().describe(
     "What the timeline groups scans by (image repository, host, package, repo) and the version this scan saw",
+  ),
+  fingerprint: z.string().optional().describe(
+    "What decides a dependency-graph rebuild: the container image digest (or local image id)",
+  ),
+  graph: z.enum(["rebuilt", "reused"]).optional().describe(
+    "rebuilt: catalogued from scratch; reused: same fingerprint as the previous scan, graph taken from its VDR and only vulnerabilities re-matched",
   ),
   root: z.object({ name: z.string(), version: z.string() }),
   distro: z.string().optional(),
@@ -1088,6 +1170,7 @@ export async function scanTarget(
   raw: string,
   opts: z.infer<typeof ScanArgsSchema>,
   signal?: AbortSignal,
+  prior?: PriorLookup,
 ): Promise<
   {
     target: Target;
@@ -1098,8 +1181,12 @@ export async function scanTarget(
   }
 > {
   const target = parseTarget(raw);
-  const cat = await catalog(deps, g, target, opts.platform, signal);
+  const cat = await catalog(deps, g, target, opts.platform, signal, prior);
   const graph = cat.graph;
+  if (cat.distro && !cat.reused) {
+    graph.nodes.get(graph.root)!.properties["scan:distro"] =
+      `${cat.distro.id}:${cat.distro.versionID}`;
+  }
   const tools: Record<string, string> = {};
   if (
     target.kind === "image" || target.kind === "path" ||
@@ -1231,6 +1318,8 @@ export async function scanTarget(
       kind: target.kind,
       root: { name: root.name, version: root.version },
       asset,
+      fingerprint: cat.fingerprint,
+      graph: cat.reused ? "reused" : "rebuilt",
       distro: cat.distro
         ? `${cat.distro.id} ${cat.distro.versionID}`.trim()
         : undefined,
@@ -1264,26 +1353,60 @@ export async function scanTarget(
   };
 }
 
-/** `scan` method body with injected dependencies. */
-export async function scanImpl(
+/** Result of one target in a scan run. */
+export interface ScanResult {
+  target: string;
+  ok: boolean;
+  error?: string;
+  asset?: string;
+  version?: string;
+  graph?: "rebuilt" | "reused";
+  matches?: number;
+}
+
+/** Scan every target; never throws for one target, reports each instead. */
+export async function runScans(
   deps: Deps,
-  rawArgs: Record<string, unknown>,
+  args: z.infer<typeof ScanArgsSchema>,
   context: ExecContext,
-): Promise<{ dataHandles: Array<{ name: string }> }> {
-  const args = ScanArgsSchema.parse(rawArgs);
+): Promise<{ handles: Array<{ name: string }>; results: ScanResult[] }> {
   const g = GlobalArgsSchema.parse(context.globalArgs);
   const handles: Array<{ name: string }> = [];
-  const failures: string[] = [];
+  const results: ScanResult[] = [];
   for (const raw of args.targets) {
     try {
       const key = await targetKey(raw);
       context.logger?.info("sbom scan {target}", { target: raw });
+      const prior: PriorLookup | undefined = args.reuseGraph
+        ? async () => {
+          const prev = await context.readResource?.(key).catch(() => null);
+          if (!prev || typeof prev.fingerprint !== "string") return null;
+          const raw = context.dataRepository?.getContent && context.modelType &&
+              context.modelId
+            ? await context.dataRepository.getContent(
+              context.modelType,
+              context.modelId,
+              `${key}.vdr`,
+            ).catch(() => null)
+            : null;
+          if (!raw) return { fingerprint: prev.fingerprint };
+          try {
+            return {
+              fingerprint: prev.fingerprint,
+              vdr: JSON.parse(new TextDecoder().decode(raw)),
+            };
+          } catch {
+            return { fingerprint: prev.fingerprint };
+          }
+        }
+        : undefined;
       const { graph, summary, findings, snapshot } = await scanTarget(
         deps,
         g,
         raw,
         args,
         context.signal,
+        prior,
       );
       const meta = {
         toolVersions: summary.tools,
@@ -1346,15 +1469,168 @@ export async function scanImpl(
           },
         }),
       );
+      results.push({
+        target: raw,
+        ok: true,
+        asset: summary.asset?.name,
+        version: summary.asset?.version,
+        graph: summary.graph,
+        matches: summary.vulns.total,
+      });
     } catch (e) {
-      failures.push(`${raw}: ${e instanceof Error ? e.message : String(e)}`);
+      results.push({
+        target: raw,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
+  return { handles, results };
+}
+
+/** `scan` method body with injected dependencies. */
+export async function scanImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = ScanArgsSchema.parse(rawArgs);
+  const { handles, results } = await runScans(deps, args, context);
+  const failures = results.filter((r) => !r.ok).map((r) =>
+    `${r.target}: ${r.error}`
+  );
   if (failures.length > 0) {
     throw new Error(
       `${failures.length}/${args.targets.length} target(s) failed:\n${
         failures.join("\n")
       }`,
+    );
+  }
+  return { dataHandles: handles };
+}
+
+const FleetArgsSchema = z.object({
+  hosts: z.array(z.string().regex(/^ssh:\/\//, "ssh://[user@]host[:port]"))
+    .min(1).describe("Hosts to cover, ssh://[user@]host[:port]"),
+  containers: z.boolean().default(true).describe(
+    "Scan every running Docker container on each host",
+  ),
+  packages: z.enum(["auto", "never"]).default("auto").describe(
+    "auto: scan the host's OS packages when it has dpkg",
+  ),
+  exclude: z.array(z.string()).default([]).describe(
+    "Container names to skip",
+  ),
+  vulns: z.boolean().default(true),
+  gapFill: z.boolean().default(true),
+  reuseGraph: z.boolean().default(true).describe(
+    "Rebuild a dependency graph only when its fingerprint (image digest) changed",
+  ),
+  maxLookups: z.number().int().min(0).default(5000),
+});
+
+/** Parse the fleet discovery probe: whether dpkg exists, running containers. */
+export function parseFleetProbe(
+  out: string,
+): { dpkg: boolean; containers: string[] } {
+  const lines = out.split("\n").map((l) => l.trim());
+  return {
+    dpkg: lines.includes("DPKG=1"),
+    containers: lines.filter((l) => l.startsWith("C="))
+      .map((l) => l.slice(2))
+      .filter((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n))
+      .sort(),
+  };
+}
+
+/**
+ * `fleet` method body: discover each host's scan targets (its OS packages
+ * when it has dpkg, every running container) and scan them in one run.
+ * Unchanged images reuse their dependency graph; changed ones are rebuilt.
+ * Records a `fleet` summary; fails when any discovery or scan failed.
+ */
+export async function fleetImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = FleetArgsSchema.parse(rawArgs);
+  const g = GlobalArgsSchema.parse(context.globalArgs);
+  const hosts: Array<{
+    host: string;
+    ok: boolean;
+    error?: string;
+    targets: string[];
+  }> = [];
+  const targets: string[] = [];
+  for (const h of args.hosts) {
+    const u = new URL(h);
+    const base = `${u.username ? `${u.username}@` : ""}${u.hostname}${
+      u.port ? `:${u.port}` : ""
+    }`;
+    try {
+      const probe = parseFleetProbe(
+        await must(deps, "ssh", [
+          ...sshArgs(g, {
+            host: u.hostname,
+            user: u.username || undefined,
+            port: u.port ? Number(u.port) : undefined,
+          }),
+          "(command -v dpkg-query >/dev/null 2>&1 && echo DPKG=1); " +
+          "(command -v docker >/dev/null 2>&1 && docker ps --format 'C={{.Names}}'); true",
+        ], { signal: context.signal }),
+      );
+      const mine: string[] = [];
+      if (args.packages === "auto" && probe.dpkg) mine.push(`ssh://${base}`);
+      if (args.containers) {
+        for (const c of probe.containers) {
+          if (!args.exclude.includes(c)) {
+            mine.push(`container+ssh://${base}/${c}`);
+          }
+        }
+      }
+      hosts.push({ host: h, ok: true, targets: mine });
+      targets.push(...mine);
+    } catch (e) {
+      hosts.push({
+        host: h,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        targets: [],
+      });
+    }
+  }
+  const { handles, results } = targets.length > 0
+    ? await runScans(deps, {
+      targets,
+      vulns: args.vulns,
+      gapFill: args.gapFill,
+      reuseGraph: args.reuseGraph,
+      maxLookups: args.maxLookups,
+    }, context)
+    : { handles: [] as Array<{ name: string }>, results: [] as ScanResult[] };
+  const failed = results.filter((r) => !r.ok);
+  handles.push(
+    await context.writeResource("fleet", "fleet", {
+      hosts,
+      results,
+      counts: {
+        targets: results.length,
+        rebuilt: results.filter((r) => r.graph === "rebuilt").length,
+        reused: results.filter((r) => r.graph === "reused").length,
+        failed: failed.length,
+        hostsFailed: hosts.filter((h) => !h.ok).length,
+      },
+      timestamp: new Date().toISOString(),
+    }),
+  );
+  const problems = [
+    ...hosts.filter((h) => !h.ok).map((h) => `${h.host}: ${h.error}`),
+    ...failed.map((r) => `${r.target}: ${r.error}`),
+  ];
+  if (problems.length > 0) {
+    throw new Error(
+      `fleet: ${problems.length} problem(s):\n${problems.join("\n")}`,
     );
   }
   return { dataHandles: handles };
@@ -1567,6 +1843,37 @@ export const model = {
       lifetime: "infinite",
       garbageCollection: 3650,
     },
+    fleet: {
+      description:
+        "Latest fleet run: discovered targets per host and each scan result (rebuilt, reused, failed)",
+      schema: z.object({
+        hosts: z.array(z.object({
+          host: z.string(),
+          ok: z.boolean(),
+          error: z.string().optional(),
+          targets: z.array(z.string()),
+        })),
+        results: z.array(z.object({
+          target: z.string(),
+          ok: z.boolean(),
+          error: z.string().optional(),
+          asset: z.string().optional(),
+          version: z.string().optional(),
+          graph: z.enum(["rebuilt", "reused"]).optional(),
+          matches: z.number().optional(),
+        })),
+        counts: z.object({
+          targets: z.number(),
+          rebuilt: z.number(),
+          reused: z.number(),
+          failed: z.number(),
+          hostsFailed: z.number(),
+        }),
+        timestamp: z.string(),
+      }),
+      lifetime: "infinite",
+      garbageCollection: 400,
+    },
     diff: {
       description: "What changed between two snapshots of one target",
       schema: DiffSchema,
@@ -1626,6 +1933,13 @@ export const model = {
       arguments: ScanArgsSchema,
       execute: (args: Record<string, unknown>, context: ExecContext) =>
         scanImpl(defaultDeps, args, context),
+    },
+    fleet: {
+      description:
+        "Scan all software on hosts: OS packages (dpkg) and every running container; rebuild a dependency graph only when its image digest changed, otherwise re-match vulnerabilities on the stored graph",
+      arguments: FleetArgsSchema,
+      execute: (args: Record<string, unknown>, context: ExecContext) =>
+        fleetImpl(defaultDeps, args, context),
     },
     diff: {
       description:

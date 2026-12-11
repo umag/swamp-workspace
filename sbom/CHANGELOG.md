@@ -4,6 +4,24 @@
 
 ### Added
 
+- `fleet`: scan all software on hosts in one run: the OS packages of each host
+  that has dpkg, and every running Docker container. Excludes and per-host
+  failures are reported in a `fleet` record.
+- A dependency graph is rebuilt only when its fingerprint changes: the image
+  digest, or the local image id. When it is unchanged, the graph is read back
+  from the previous VDR and only vulnerabilities and triage are refreshed, so
+  new CVEs still appear. Locally built images, which have no registry digest,
+  are streamed with `docker save` and scanned as an archive.
+- App `@magistr/sbom-explorer`: one timeline per asset with version-change
+  markers and what each change fixed, triage buckets, action list, findings map,
+  scan-to-scan changes and host facts.
+- Assets: every scan records `asset` (name, version, and whether it was observed
+  running or is an image/artifact). Image tags of one repository, a host's
+  scans, or a package's versions share one asset, so a timeline shows each
+  version change and what it fixed.
+- Container targets, `container+ssh://user@host/<container>`: read the running
+  container's image and repo digest with `docker inspect`, then scan that exact
+  digest. The version on the timeline is the one actually running.
 - Triage: `scan` puts every finding in one bucket, using only facts from the
   scan, and records why. The buckets are `not-applicable`, `remove`, `fix-now`,
   `mitigated`, `mitigate` and `wait`. For each finding it also records the

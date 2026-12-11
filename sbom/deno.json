@@ -17,11 +17,19 @@
     "lineWidth": 80,
     "indentWidth": 2,
     "semiColons": true,
-    "singleQuote": false
+    "singleQuote": false,
+    "exclude": [
+      "extensions/apps/"
+    ]
   },
   "lint": {
     "rules": {
-      "tags": ["recommended"]
-    }
+      "tags": [
+        "recommended"
+      ]
+    },
+    "exclude": [
+      "extensions/apps/"
+    ]
   }
 }

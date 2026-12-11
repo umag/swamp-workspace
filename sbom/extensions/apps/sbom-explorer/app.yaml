@@ -1,0 +1,8 @@
+name: "@magistr/sbom-explorer"
+title: "SBOM Explorer"
+entry: dist/index.html
+bridge: 1
+platform: "1.10"
+capabilities: [data:read, runs:read]
+run: []
+methods: []
