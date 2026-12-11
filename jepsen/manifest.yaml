@@ -1,0 +1,65 @@
+manifestVersion: 1
+name: "@magistr/jepsen"
+version: "2026.12.11.1"
+license: MIT
+description: |
+  Set up and run the Jepsen distributed-systems safety toolkit from swamp.
+
+  - `@magistr/jepsen/toolchain` — install and check JDK 21+, Leiningen,
+    graphviz, gnuplot, Maelstrom and elle-cli (`status`, `install`)
+  - `@magistr/jepsen/maelstrom` — run Maelstrom workloads against your own
+    node binary on a simulated network (`run`, `runs`)
+  - `@magistr/jepsen/checker`   — check any EDN/JSON history with Elle,
+    Knossos or a Jepsen checker through elle-cli (`check`)
+  - `@magistr/jepsen/cluster`   — static-host cluster provider and SSH
+    preflight; writes the provider-neutral `cluster` contract
+    (`register`, `check`)
+  - `@magistr/jepsen/test`      — fetch a Jepsen suite (e.g. jepsen-io/etcd)
+    and run it against a `cluster` contract (`prepare`, `run`, `runs`)
+  - `@magistr/jepsen/kv`        — a small workload target for testing a swamp
+    datastore itself (`append`, `put`, `put_doc`, `put_blob`)
+  - `@magistr/jepsen/swamp-harness` — Jepsen-style safety runs, a v2→v3
+    migration check and a write benchmark against a swamp v3 team-mode
+    datastore, with SSH fault injection (`nodes`, `setup`, `run`, `migrate`,
+    `bench`)
+
+  Results (validity, per-checker validity, anomaly types, store path) are
+  recorded as swamp data; invalid histories are results, crashes fail the
+  method.
+
+repository: "https://github.com/umag/swamp-workspace"
+paths:
+  base: manifest
+
+models:
+  - extensions/models/jepsen_toolchain.ts
+  - extensions/models/jepsen_maelstrom.ts
+  - extensions/models/jepsen_checker.ts
+  - extensions/models/jepsen_cluster.ts
+  - extensions/models/jepsen_suite.ts
+  - extensions/models/jepsen_kv.ts
+  - extensions/models/jepsen_swamp_harness.ts
+
+skills:
+  - jepsen
+
+additionalFiles:
+  - README.md
+  - LICENSE.md
+  - references/move-profile.json
+
+platforms:
+  - darwin-x86_64
+  - darwin-aarch64
+  - linux-x86_64
+  - linux-aarch64
+
+labels:
+  - jepsen
+  - maelstrom
+  - elle
+  - knossos
+  - distributed-systems
+  - testing
+  - consistency
+  - fault-injection

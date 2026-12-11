@@ -1,0 +1,51 @@
+# HAND-MAINTAINED. New extension (2026-12-11). Every suite drives the real code
+# with no java, ssh, curl, git or swamp process: methods stub Deno.Command and
+# use a fake context; the property suite covers the pure helpers. JVM, SSH and
+# AWS paths were verified end to end on a live cluster (RESULTS.md, BENCHMARK.md
+# in the author's workspace).
+schemaVersion: 1
+extension: jepsen
+tests:
+  contract-fixture:
+    state: present
+    files:
+      - extensions/models/jepsen_helpers_test.ts
+  methods:
+    state: present
+    files:
+      - extensions/models/jepsen_methods_test.ts
+  adversarial:
+    state: present
+    files:
+      - extensions/models/jepsen_adversarial_test.ts
+  coverage:
+    state: present
+    files:
+      - extensions/models/jepsen_swamp_harness_test.ts
+  property-invariant-flow:
+    state: present
+    files:
+      - extensions/models/jepsen_property_test.ts
+watch:
+  state: na
+  justification: wraps locally installed JVM tools (Maelstrom, elle-cli, Leiningen) pinned by version globals and swamp's own CLI; no remote API to watch
+canary:
+  state: na
+  justification: a canary would need a JDK, Maelstrom, elle-cli and a swamp serve cluster on the CI runner
+docs:
+  readme:
+    state: present
+    files:
+      - README.md
+  changelog:
+    state: present
+    files:
+      - CHANGELOG.md
+  skill:
+    state: present
+    files:
+      - .claude/skills/jepsen/SKILL.md
+ratchet:
+  rubricVersion: 4
+  baselinePercentage: 100
+  label: "Grade A"
