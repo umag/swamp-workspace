@@ -1,0 +1,1113 @@
+/**
+ * `@magistr/sbom` — SBOM + vulnerability scan (SCA). A full, recursive
+ * software bill of materials for a container image, a directory, a git
+ * repository, a registry package or a live Debian/Ubuntu host, plus a
+ * separate vulnerability report (VDR) for every component.
+ *
+ * - `tools` — download (pinned, checksum-verified) syft and grype, report
+ *             their versions and the grype database status.
+ * - `scan`  — build the dependency graph of each target and close it:
+ *   1. catalog the target (syft for images, dirs and repos; `dpkg-query`
+ *      over SSH for hosts; deps.dev for registry packages);
+ *   2. gap fill: every language package without dependency edges is looked
+ *      up — deps.dev for npm/PyPI/Cargo/Maven/NuGet, the module's go.mod on
+ *      the Go proxy for Go — and linked to the version present in the target,
+ *      recursively until the tree is closed;
+ *   3. scan the merged graph with grype and attach the matches to nodes;
+ *   4. record a summary resource, the SBOM (CycloneDX 1.6, present
+ *      components only, no vulnerability data), the VDR (full graph with
+ *      vulnerabilities) and a text tree.
+ *
+ * Scanners run as native binaries downloaded into `toolsDir`, so the same
+ * method works on a workstation and inside `swamp serve`.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4";
+import {
+  addNode,
+  attachGrype,
+  attachOrphans,
+  DEPS_DEV_SYSTEM,
+  DPKG_FORMAT,
+  fetchDepsDev,
+  type Fetcher,
+  gapFill,
+  type GapFillResult,
+  type Graph,
+  type GraphNode,
+  ingestDpkg,
+  ingestSyft,
+  kernelReleaseOf,
+  makePurl,
+  maxDepth,
+  newGraph,
+  parseAptInstalled,
+  parseDpkgQuery,
+  parseOsRelease,
+  presentOnly,
+  renderTree,
+  severityRank,
+  toCycloneDx,
+  unameRelease,
+} from "./sbom_graph.ts";
+
+const HOME = Deno.env.get("HOME") ?? "/tmp";
+
+const GlobalArgsSchema = z.object({
+  toolsDir: z.string().default(`${HOME}/.cache/swamp-sbom`).describe(
+    "Directory for the downloaded syft and grype binaries",
+  ),
+  grypeDbDir: z.string().optional().describe(
+    "grype vulnerability database cache (~4 GB); default <toolsDir>/grype-db",
+  ),
+  syftVersion: z.string().default("1.57.2").describe("syft release to use"),
+  grypeVersion: z.string().default("0.122.1").describe("grype release to use"),
+  syftBinary: z.string().optional().describe(
+    "Use this syft executable instead of downloading one",
+  ),
+  grypeBinary: z.string().optional().describe(
+    "Use this grype executable instead of downloading one",
+  ),
+  depsDevUrl: z.string().default("https://api.deps.dev").describe(
+    "deps.dev API base URL",
+  ),
+  goProxy: z.string().default("https://proxy.golang.org").describe(
+    "Go module proxy used to read go.mod files",
+  ),
+  sshIdentityFile: z.string().optional().describe(
+    "SSH private key for ssh:// targets (default: ssh's own config)",
+  ),
+  concurrency: z.number().int().min(1).max(32).default(8).describe(
+    "Parallel deps.dev / Go proxy lookups",
+  ),
+});
+
+type GlobalArgs = z.infer<typeof GlobalArgsSchema>;
+
+interface ExecContext {
+  globalArgs: Record<string, unknown>;
+  signal?: AbortSignal;
+  writeResource: (
+    spec: string,
+    name: string,
+    data: Record<string, unknown>,
+  ) => Promise<{ name: string }>;
+  createFileWriter: (
+    spec: string,
+    name: string,
+  ) => { writeText: (text: string) => Promise<{ name: string }> };
+  logger?: { info: (msg: string, meta?: Record<string, unknown>) => void };
+}
+
+// ---------------------------------------------------------------------------
+// Process runner (injectable)
+// ---------------------------------------------------------------------------
+
+/** Result of one subprocess. */
+export interface RunResult {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
+
+/** Options for one subprocess. */
+export interface RunOptions {
+  env?: Record<string, string>;
+  cwd?: string;
+  signal?: AbortSignal;
+}
+
+/** Run a program with argv (never a shell). */
+export type CommandRunner = (
+  cmd: string,
+  args: string[],
+  opts?: RunOptions,
+) => Promise<RunResult>;
+
+/** The real runner: `Deno.Command`, stdout/stderr captured. */
+export const defaultRunner: CommandRunner = async (cmd, args, opts = {}) => {
+  let out;
+  try {
+    out = await new Deno.Command(cmd, {
+      args,
+      env: opts.env,
+      cwd: opts.cwd,
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+      signal: opts.signal,
+    }).output();
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) {
+      throw new Error(`${cmd} not found on PATH`);
+    }
+    throw e;
+  }
+  const dec = new TextDecoder();
+  return {
+    code: out.code,
+    stdout: dec.decode(out.stdout),
+    stderr: dec.decode(out.stderr).trim(),
+  };
+};
+
+/** Real fetcher. */
+export const defaultFetcher: Fetcher = (url, init) =>
+  fetch(url, { signal: init?.signal });
+
+/** Injected dependencies of the method implementations. */
+export interface Deps {
+  run: CommandRunner;
+  fetcher: Fetcher;
+  /** Download a URL to a file (binary). */
+  download: (url: string, path: string, signal?: AbortSignal) => Promise<void>;
+}
+
+const defaultDeps: Deps = {
+  run: defaultRunner,
+  fetcher: defaultFetcher,
+  download: async (url, path, signal) => {
+    const r = await fetch(url, { signal });
+    if (!r.ok) throw new Error(`download ${url} failed: HTTP ${r.status}`);
+    await Deno.writeFile(path, new Uint8Array(await r.arrayBuffer()));
+  },
+};
+
+async function must(
+  deps: Deps,
+  cmd: string,
+  args: string[],
+  opts: RunOptions = {},
+): Promise<string> {
+  const r = await deps.run(cmd, args, opts);
+  if (r.code !== 0) {
+    throw new Error(
+      `${cmd} ${args[0] ?? ""} failed (exit ${r.code}): ${
+        (r.stderr || r.stdout).slice(-1500)
+      }`,
+    );
+  }
+  return r.stdout;
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await Deno.stat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Tools: pinned, checksum-verified syft / grype
+// ---------------------------------------------------------------------------
+
+/** Release asset name of an anchore tool for this OS/arch. */
+export function assetName(
+  tool: string,
+  version: string,
+  os: string,
+  arch: string,
+): string {
+  const o = os === "darwin" ? "darwin" : os === "linux" ? "linux" : "";
+  const a = arch === "x86_64" ? "amd64" : arch === "aarch64" ? "arm64" : "";
+  if (!o || !a) throw new Error(`unsupported platform ${os}/${arch}`);
+  return `${tool}_${version}_${o}_${a}.tar.gz`;
+}
+
+/** sha256 of `asset` from a goreleaser checksums.txt, or undefined. */
+export function checksumFor(text: string, asset: string): string | undefined {
+  for (const line of text.split("\n")) {
+    const [sum, file] = line.trim().split(/\s+/);
+    if (file === asset) return sum.toLowerCase();
+  }
+  return undefined;
+}
+
+async function sha256File(path: string): Promise<string> {
+  const buf = await Deno.readFile(path);
+  const d = await crypto.subtle.digest("SHA-256", buf);
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Path of a ready-to-run tool binary, downloading it on first use. */
+export async function ensureTool(
+  deps: Deps,
+  g: GlobalArgs,
+  tool: "syft" | "grype",
+  signal?: AbortSignal,
+): Promise<string> {
+  const override = tool === "syft" ? g.syftBinary : g.grypeBinary;
+  if (override) return override;
+  const version = tool === "syft" ? g.syftVersion : g.grypeVersion;
+  const dir = `${g.toolsDir}/${tool}-${version}`;
+  const bin = `${dir}/${tool}`;
+  if (await exists(bin)) return bin;
+  await Deno.mkdir(dir, { recursive: true });
+  const asset = assetName(tool, version, Deno.build.os, Deno.build.arch);
+  const base =
+    `https://github.com/anchore/${tool}/releases/download/v${version}`;
+  const sums = await deps.fetcher(`${base}/${tool}_${version}_checksums.txt`, {
+    signal,
+  });
+  if (!sums.ok) {
+    throw new Error(`${tool} ${version}: checksums.txt HTTP ${sums.status}`);
+  }
+  const want = checksumFor(await sums.text(), asset);
+  if (!want) throw new Error(`${tool} ${version}: no checksum for ${asset}`);
+  const tgz = `${dir}/${asset}`;
+  await deps.download(`${base}/${asset}`, tgz, signal);
+  const got = await sha256File(tgz);
+  if (got !== want) {
+    await Deno.remove(tgz).catch(() => {});
+    throw new Error(
+      `${tool} ${version}: checksum mismatch (want ${want}, got ${got})`,
+    );
+  }
+  await must(deps, "tar", ["-xzf", tgz, "-C", dir, tool]);
+  await Deno.remove(tgz).catch(() => {});
+  await Deno.chmod(bin, 0o755);
+  return bin;
+}
+
+function toolEnv(g: GlobalArgs): Record<string, string> {
+  return {
+    SYFT_CHECK_FOR_APP_UPDATE: "false",
+    GRYPE_CHECK_FOR_APP_UPDATE: "false",
+    GRYPE_DB_CACHE_DIR: g.grypeDbDir ?? `${g.toolsDir}/grype-db`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Targets
+// ---------------------------------------------------------------------------
+
+/** A parsed scan target. */
+export type Target =
+  | { kind: "image"; ref: string; raw: string }
+  | { kind: "path"; path: string; raw: string }
+  | { kind: "repo"; url: string; ref?: string; raw: string }
+  | {
+    kind: "package";
+    ecosystem: string;
+    name: string;
+    version: string;
+    raw: string;
+  }
+  | { kind: "host"; host: string; user?: string; port?: number; raw: string };
+
+const PURL_ECOSYSTEM: Record<string, string> = {
+  npm: "npm",
+  pypi: "pypi",
+  cargo: "cargo",
+  maven: "maven",
+  nuget: "nuget",
+  golang: "golang",
+};
+
+/**
+ * Parse a target string:
+ * - `pkg:npm/express@4.21.2` (purl) — registry package
+ * - `ssh://user@host:22` — live Debian/Ubuntu host
+ * - `git+https://…`, `https://….git`, `git@…` (optional `#ref`) — git repo
+ * - `/abs`, `./rel`, `~/…`, `dir:…` — local directory or file
+ * - `image:<ref>`, `docker:<ref>`, `registry:<ref>` or a bare image ref
+ */
+export function parseTarget(raw: string): Target {
+  const t = raw.trim();
+  if (t === "") throw new Error("empty target");
+  if (t.startsWith("pkg:")) {
+    const m = /^pkg:([a-z0-9.+-]+)\/(.+)@([^?#]+)/i.exec(t);
+    if (!m) throw new Error(`purl needs a version: ${t}`);
+    const eco = PURL_ECOSYSTEM[m[1].toLowerCase()];
+    if (!eco) {
+      throw new Error(
+        `package ecosystem ${
+          m[1]
+        } unsupported (npm, pypi, cargo, maven, nuget, golang)`,
+      );
+    }
+    let name = decodeURIComponent(m[2]);
+    if (eco === "maven") name = name.replace("/", ":");
+    return {
+      kind: "package",
+      ecosystem: eco,
+      name,
+      version: decodeURIComponent(m[3]),
+      raw: t,
+    };
+  }
+  if (t.startsWith("ssh://")) {
+    const u = new URL(t);
+    if (!u.hostname) throw new Error(`ssh target needs a host: ${t}`);
+    return {
+      kind: "host",
+      host: u.hostname,
+      user: u.username || undefined,
+      port: u.port ? Number(u.port) : undefined,
+      raw: t,
+    };
+  }
+  const repoish = t.startsWith("git+") || t.startsWith("git@") ||
+    /^https?:\/\/.+\.git(#.*)?$/.test(t);
+  if (repoish) {
+    const [url, ref] = t.replace(/^git\+/, "").split("#");
+    return { kind: "repo", url, ref: ref || undefined, raw: t };
+  }
+  if (t.startsWith("dir:")) return { kind: "path", path: t.slice(4), raw: t };
+  if (/^(\/|\.\/|\.\.\/|~\/)/.test(t)) {
+    const path = t.startsWith("~/") ? `${HOME}/${t.slice(2)}` : t;
+    return { kind: "path", path, raw: t };
+  }
+  const m = /^(image|docker|registry):(.+)$/.exec(t);
+  if (m) {
+    return {
+      kind: "image",
+      ref: m[1] === "image" ? m[2] : `${m[1]}:${m[2]}`,
+      raw: t,
+    };
+  }
+  if (/\s/.test(t)) throw new Error(`not a target: ${t}`);
+  return { kind: "image", ref: t, raw: t };
+}
+
+/** Stable data name for a target: a slug plus a short hash. */
+export async function targetKey(raw: string): Promise<string> {
+  const d = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(raw.trim()),
+  );
+  const h = [...new Uint8Array(d)].slice(0, 4).map((b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+  const slug = raw.trim().toLowerCase().replace(/^[a-z+]+:\/\//, "")
+    .replace(/[^a-z0-9.]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 80);
+  return `${slug || "target"}-${h}`;
+}
+
+function rootNode(name: string, version: string, type: GraphNode["type"]) {
+  return {
+    ref: `target:${name}`,
+    name,
+    version,
+    ecosystem: "target",
+    type,
+    origin: "target" as const,
+    present: true,
+    licenses: [],
+    properties: {},
+    vulns: [],
+  };
+}
+
+interface Catalog {
+  graph: Graph;
+  distro?: { id: string; versionID: string; name: string };
+  goAddMissing: boolean;
+  /** Facts read from a live host (ssh targets only). */
+  host?: HostFacts;
+  /** The catalog is already a closed graph (deps.dev package mode). */
+  complete?: boolean;
+}
+
+async function syftCatalog(
+  deps: Deps,
+  g: GlobalArgs,
+  source: string,
+  root: GraphNode,
+  platform: string | null | undefined,
+  signal?: AbortSignal,
+): Promise<Catalog> {
+  const syft = await ensureTool(deps, g, "syft", signal);
+  const args = ["scan", source, "-o", "syft-json", "-q"];
+  if (platform) args.push("--platform", platform);
+  const out = await must(deps, syft, args, { env: toolEnv(g), signal });
+  const graph = newGraph(root);
+  const facts = ingestSyft(graph, JSON.parse(out));
+  if (facts.sourceVersion && root.version === "") {
+    root.version = facts.sourceVersion;
+  }
+  return { graph, distro: facts.distro, goAddMissing: false };
+}
+
+/** Facts read from a live host, never inferred. */
+export interface HostFacts {
+  /** `uname -r` of the running kernel. */
+  runningKernel: string;
+  /** `uname -v` (build string) of the running kernel. */
+  kernelBuild: string;
+  /** Kernel releases with installed packages, and whether each is running. */
+  kernels: Array<{ release: string; running: boolean; packages: string[] }>;
+  /** Installed packages no configured repository offers (`apt list` "local"). */
+  obsolete: string[];
+  /** Installed packages a repository offers a newer version of. */
+  upgradable: Array<{ name: string; installed: string; candidate: string }>;
+}
+
+const SEP = "---SWAMP-SBOM---";
+
+async function hostCatalog(
+  deps: Deps,
+  g: GlobalArgs,
+  t: Extract<Target, { kind: "host" }>,
+  signal?: AbortSignal,
+): Promise<Catalog> {
+  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
+  if (g.sshIdentityFile) args.push("-i", g.sshIdentityFile);
+  if (t.port) args.push("-p", String(t.port));
+  args.push(t.user ? `${t.user}@${t.host}` : t.host);
+  args.push(
+    [
+      "uname -r",
+      "uname -v",
+      `echo ${SEP}`,
+      "cat /etc/os-release",
+      `echo ${SEP}`,
+      `dpkg-query -W -f='${DPKG_FORMAT}'`,
+      `echo ${SEP}`,
+      "(apt list --installed 2>/dev/null || true)",
+    ].join(" && "),
+  );
+  const out = await must(deps, "ssh", args, { signal });
+  const parts = out.split(`${SEP}\n`);
+  if (parts.length < 3) {
+    throw new Error(`${t.host}: no dpkg-query output (not Debian/Ubuntu?)`);
+  }
+  const [unamePart, osPart, dpkgPart, aptPart = ""] = parts;
+  const [runningKernel = "", kernelBuild = ""] = unamePart.split("\n");
+  const running = unameRelease(runningKernel);
+  const os = parseOsRelease(osPart);
+  const id = (os.ID ?? "debian").toLowerCase();
+  const ver = os.VERSION_ID ?? "";
+  const graph = newGraph(
+    rootNode(t.host, os.PRETTY_NAME ?? ver, "operating-system"),
+  );
+  const root = graph.nodes.get(graph.root)!;
+  root.properties["host:runningKernel"] = runningKernel.trim();
+  ingestDpkg(graph, parseDpkgQuery(dpkgPart), id, ver);
+
+  const apt = parseAptInstalled(aptPart);
+  const kernels = new Map<string, string[]>();
+  const obsolete: string[] = [];
+  const upgradable: HostFacts["upgradable"] = [];
+  for (const n of graph.nodes.values()) {
+    if (n.ref === graph.root) continue;
+    const fact = apt.get(n.name);
+    if (fact) {
+      n.properties["deb:aptOrigin"] = fact.local ? "local" : "repository";
+      if (fact.local) obsolete.push(`${n.name}@${n.version}`);
+      if (fact.candidate) {
+        n.properties["deb:candidate"] = fact.candidate;
+        upgradable.push({
+          name: n.name,
+          installed: n.version,
+          candidate: fact.candidate,
+        });
+      }
+    }
+    const rel = kernelReleaseOf(
+      n.name,
+      n.version,
+      n.properties["deb:source"] ?? "",
+    );
+    if (rel) {
+      n.properties["kernel:release"] = rel;
+      n.properties["kernel:running"] = String(rel === running);
+      const list = kernels.get(rel) ?? [];
+      list.push(`${n.name}@${n.version}`);
+      kernels.set(rel, list);
+    }
+  }
+  return {
+    graph,
+    distro: { id, versionID: ver, name: os.PRETTY_NAME ?? id },
+    goAddMissing: false,
+    host: {
+      runningKernel: runningKernel.trim(),
+      kernelBuild: kernelBuild.trim(),
+      kernels: [...kernels.entries()]
+        .map(([release, packages]) => ({
+          release,
+          running: release === running,
+          packages: packages.sort(),
+        }))
+        .sort((a, b) => a.release.localeCompare(b.release)),
+      obsolete: obsolete.sort(),
+      upgradable: upgradable.sort((a, b) => a.name.localeCompare(b.name)),
+    },
+  };
+}
+
+async function packageCatalog(
+  deps: Deps,
+  g: GlobalArgs,
+  t: Extract<Target, { kind: "package" }>,
+  signal?: AbortSignal,
+): Promise<Catalog> {
+  const purlOf = (name: string, version: string) => {
+    if (t.ecosystem === "maven") {
+      const [grp, art] = name.split(":");
+      return makePurl("maven", grp, art ?? name, version);
+    }
+    if (t.ecosystem === "npm" && name.startsWith("@")) {
+      const [scope, pkg] = name.split("/");
+      return makePurl("npm", scope, pkg, version);
+    }
+    return makePurl(t.ecosystem, undefined, name, version);
+  };
+  const node = (name: string, version: string, origin: GraphNode["origin"]) => {
+    const purl = purlOf(name, version);
+    return {
+      ref: purl,
+      name,
+      version,
+      ecosystem: t.ecosystem,
+      purl,
+      type: "library" as const,
+      origin,
+      present: true,
+      licenses: [],
+      properties: {},
+      vulns: [],
+    };
+  };
+  const graph = newGraph(node(t.name, t.version, "target"));
+  if (t.ecosystem === "golang") return { graph, goAddMissing: true };
+  const dd = await fetchDepsDev(
+    deps.fetcher,
+    g.depsDevUrl,
+    DEPS_DEV_SYSTEM[t.ecosystem],
+    t.name,
+    t.version,
+    signal,
+  );
+  if ("error" in dd) throw new Error(`${t.raw}: ${dd.error}`);
+  const refs = dd.nodes.map((n, i) =>
+    i === 0 && n.relation === "SELF"
+      ? graph.root
+      : addNode(graph, node(n.name, n.version, "deps.dev")).ref
+  );
+  for (const e of dd.edges) {
+    const from = refs[e.from], to = refs[e.to];
+    if (from && to && from !== to) graph.edges.get(from)!.add(to);
+  }
+  return { graph, goAddMissing: false, complete: true };
+}
+
+async function catalog(
+  deps: Deps,
+  g: GlobalArgs,
+  t: Target,
+  platform: string | null | undefined,
+  signal?: AbortSignal,
+): Promise<Catalog> {
+  switch (t.kind) {
+    case "image":
+      return await syftCatalog(
+        deps,
+        g,
+        t.ref,
+        rootNode(t.ref, "", "container"),
+        platform,
+        signal,
+      );
+    case "path": {
+      const st = await Deno.stat(t.path).catch(() => null);
+      if (!st) throw new Error(`path not found: ${t.path}`);
+      const src = st.isDirectory ? `dir:${t.path}` : `file:${t.path}`;
+      return await syftCatalog(
+        deps,
+        g,
+        src,
+        rootNode(t.path, "", "application"),
+        undefined,
+        signal,
+      );
+    }
+    case "repo": {
+      const dir = await Deno.makeTempDir({ prefix: "swamp-sbom-repo-" });
+      try {
+        const args = ["clone", "--depth", "1", "--quiet"];
+        if (t.ref) args.push("--branch", t.ref);
+        args.push("--", t.url, dir);
+        await must(deps, "git", args, {
+          signal,
+          env: { GIT_TERMINAL_PROMPT: "0" },
+        });
+        const head = (await must(deps, "git", ["-C", dir, "rev-parse", "HEAD"]))
+          .trim();
+        return await syftCatalog(
+          deps,
+          g,
+          `dir:${dir}`,
+          rootNode(t.url, t.ref ? `${t.ref}@${head}` : head, "application"),
+          undefined,
+          signal,
+        );
+      } finally {
+        await Deno.remove(dir, { recursive: true }).catch(() => {});
+      }
+    }
+    case "package":
+      return await packageCatalog(deps, g, t, signal);
+    case "host":
+      return await hostCatalog(deps, g, t, signal);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Scan pipeline
+// ---------------------------------------------------------------------------
+
+const ScanArgsSchema = z.object({
+  targets: z.array(z.string().min(1)).min(1).describe(
+    "Images, paths, git repos, purls (pkg:npm/x@1) or ssh://user@host",
+  ),
+  platform: z.string().nullish().describe(
+    "Image platform, e.g. linux/amd64 (images only; empty = host default)",
+  ),
+  gapFill: z.boolean().default(true).describe(
+    "Look up missing dependency edges on deps.dev / the Go proxy",
+  ),
+  vulns: z.boolean().default(true).describe(
+    "Scan the merged graph with grype",
+  ),
+  maxLookups: z.number().int().min(0).default(5000).describe(
+    "Cap on gap-fill lookups per target",
+  ),
+});
+
+const VulnEntrySchema = z.object({
+  id: z.string(),
+  severity: z.string(),
+  severitySource: z.enum(["advisory", "related", "none"]),
+  aliases: z.array(z.string()),
+  description: z.string(),
+  component: z.string(),
+  present: z.boolean(),
+  fixVersions: z.array(z.string()),
+});
+
+/** Summary of one scanned target (the `sbom` resource). */
+export const SbomSummarySchema = z.object({
+  target: z.string(),
+  kind: z.enum(["image", "path", "repo", "package", "host"]),
+  root: z.object({ name: z.string(), version: z.string() }),
+  distro: z.string().optional(),
+  components: z.number(),
+  present: z.number(),
+  declaredOnly: z.number(),
+  edges: z.number(),
+  depth: z.number(),
+  byEcosystem: z.record(z.string(), z.number()),
+  gapFill: z.object({
+    enabled: z.boolean(),
+    lookups: z.number(),
+    edgesAdded: z.number(),
+    nodesAdded: z.number(),
+    truncated: z.boolean(),
+  }),
+  unresolved: z.array(z.object({ ref: z.string(), reason: z.string() })),
+  unresolvedCount: z.number(),
+  vulns: z.object({
+    scanned: z.boolean(),
+    total: z.number(),
+    bySeverity: z.record(z.string(), z.number()),
+    top: z.array(VulnEntrySchema).describe("Worst 50 matches, Critical first"),
+    unrated: z.array(VulnEntrySchema).describe(
+      "Every match with no severity rating yet (new advisories); never capped by top",
+    ),
+  }),
+  host: z.object({
+    runningKernel: z.string().describe("uname -r"),
+    kernelBuild: z.string().describe("uname -v"),
+    kernels: z.array(z.object({
+      release: z.string(),
+      running: z.boolean(),
+      packages: z.array(z.string()),
+      uniqueVulns: z.number(),
+      critical: z.number(),
+      high: z.number(),
+    })),
+    obsolete: z.array(z.string()).describe(
+      "Installed packages no configured repository offers",
+    ),
+    upgradable: z.array(z.object({
+      name: z.string(),
+      installed: z.string(),
+      candidate: z.string(),
+    })),
+  }).optional().describe("Facts read from an ssh:// host"),
+  tools: z.record(z.string(), z.string()),
+  files: z.object({
+    cyclonedx: z.string().describe("SBOM: present components only, no vulns"),
+    vdr: z.string().optional().describe("VDR: full graph + vulnerabilities"),
+    tree: z.string(),
+  }),
+  scannedAt: z.string(),
+});
+
+/** Summary of one scan. */
+export type SbomSummary = z.infer<typeof SbomSummarySchema>;
+
+async function toolVersion(deps: Deps, bin: string): Promise<string> {
+  const r = await deps.run(bin, ["version", "-o", "json"]);
+  try {
+    return String(JSON.parse(r.stdout).version ?? "unknown");
+  } catch {
+    return "unknown";
+  }
+}
+
+async function grypeScan(
+  deps: Deps,
+  g: GlobalArgs,
+  graph: Graph,
+  distro: Catalog["distro"],
+  signal?: AbortSignal,
+): Promise<{ version: string }> {
+  const grype = await ensureTool(deps, g, "grype", signal);
+  const dir = await Deno.makeTempDir({ prefix: "swamp-sbom-grype-" });
+  try {
+    const file = `${dir}/sbom.cdx.json`;
+    await Deno.writeTextFile(
+      file,
+      JSON.stringify(
+        toCycloneDx(graph, {
+          toolVersions: {},
+          timestamp: new Date().toISOString(),
+        }),
+      ),
+    );
+    const args = [`sbom:${file}`, "-o", "json", "-q"];
+    if (distro?.versionID) {
+      args.push("--distro", `${distro.id}:${distro.versionID}`);
+    }
+    const out = await must(deps, grype, args, { env: toolEnv(g), signal });
+    attachGrype(graph, JSON.parse(out));
+    return { version: await toolVersion(deps, grype) };
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
+  }
+}
+
+/** Build, close and scan the graph of one target; pure of swamp context. */
+export async function scanTarget(
+  deps: Deps,
+  g: GlobalArgs,
+  raw: string,
+  opts: z.infer<typeof ScanArgsSchema>,
+  signal?: AbortSignal,
+): Promise<
+  { target: Target; graph: Graph; summary: Omit<SbomSummary, "files"> }
+> {
+  const target = parseTarget(raw);
+  const cat = await catalog(deps, g, target, opts.platform, signal);
+  const graph = cat.graph;
+  const tools: Record<string, string> = {};
+  if (
+    target.kind === "image" || target.kind === "path" || target.kind === "repo"
+  ) {
+    tools.syft = g.syftBinary ? "custom" : g.syftVersion;
+  }
+
+  let fill: GapFillResult = {
+    lookups: 0,
+    edgesAdded: 0,
+    nodesAdded: 0,
+    unresolved: [],
+    truncated: false,
+  };
+  if (opts.gapFill && !cat.complete) {
+    fill = await gapFill(graph, {
+      fetcher: deps.fetcher,
+      depsDevUrl: g.depsDevUrl,
+      goProxy: g.goProxy,
+      maxLookups: opts.maxLookups,
+      concurrency: g.concurrency,
+      addMissingGo: cat.goAddMissing,
+      signal,
+    });
+  }
+  attachOrphans(graph);
+
+  if (opts.vulns) {
+    tools.grype = (await grypeScan(deps, g, graph, cat.distro, signal)).version;
+  }
+
+  const nodes = [...graph.nodes.values()].filter((n) => n.ref !== graph.root);
+  const byEcosystem: Record<string, number> = {};
+  for (const n of nodes) {
+    byEcosystem[n.ecosystem] = (byEcosystem[n.ecosystem] ?? 0) + 1;
+  }
+  const bySeverity: Record<string, number> = {};
+  const all: SbomSummary["vulns"]["top"] = [];
+  for (const n of graph.nodes.values()) {
+    for (const v of n.vulns) {
+      bySeverity[v.severity] = (bySeverity[v.severity] ?? 0) + 1;
+      all.push({
+        id: v.id,
+        severity: v.severity,
+        severitySource: v.severitySource,
+        aliases: v.aliases,
+        description: v.description.slice(0, 400),
+        component: n.purl ?? `${n.name}@${n.version}`,
+        present: n.present,
+        fixVersions: v.fixVersions,
+      });
+    }
+  }
+  all.sort((a, b) =>
+    severityRank(a.severity) - severityRank(b.severity) ||
+    Number(b.present) - Number(a.present) || a.id.localeCompare(b.id)
+  );
+  let host: SbomSummary["host"];
+  if (cat.host) {
+    host = {
+      ...cat.host,
+      kernels: cat.host.kernels.map((k) => {
+        const ids = new Map<string, string>();
+        for (const n of graph.nodes.values()) {
+          if (n.properties["kernel:release"] !== k.release) continue;
+          for (const v of n.vulns) ids.set(v.id, v.severity);
+        }
+        const sev = [...ids.values()];
+        return {
+          ...k,
+          uniqueVulns: ids.size,
+          critical: sev.filter((s) => s === "Critical").length,
+          high: sev.filter((s) => s === "High").length,
+        };
+      }),
+    };
+  }
+  let edges = 0;
+  for (const s of graph.edges.values()) edges += s.size;
+  const root = graph.nodes.get(graph.root)!;
+  return {
+    target,
+    graph,
+    summary: {
+      target: raw,
+      kind: target.kind,
+      root: { name: root.name, version: root.version },
+      distro: cat.distro
+        ? `${cat.distro.id} ${cat.distro.versionID}`.trim()
+        : undefined,
+      components: nodes.length,
+      present: nodes.filter((n) => n.present).length,
+      declaredOnly: nodes.filter((n) => !n.present).length,
+      edges,
+      depth: maxDepth(graph),
+      byEcosystem,
+      gapFill: {
+        enabled: opts.gapFill,
+        lookups: fill.lookups,
+        edgesAdded: fill.edgesAdded,
+        nodesAdded: fill.nodesAdded,
+        truncated: fill.truncated,
+      },
+      unresolved: fill.unresolved.slice(0, 100),
+      unresolvedCount: fill.unresolved.length,
+      vulns: {
+        scanned: opts.vulns,
+        total: all.length,
+        bySeverity,
+        top: all.slice(0, 50),
+        unrated: all.filter((v) => v.severitySource === "none").slice(0, 500),
+      },
+      host,
+      tools,
+      scannedAt: new Date().toISOString(),
+    },
+  };
+}
+
+/** `scan` method body with injected dependencies. */
+export async function scanImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = ScanArgsSchema.parse(rawArgs);
+  const g = GlobalArgsSchema.parse(context.globalArgs);
+  const handles: Array<{ name: string }> = [];
+  const failures: string[] = [];
+  for (const raw of args.targets) {
+    try {
+      const key = await targetKey(raw);
+      context.logger?.info("sbom scan {target}", { target: raw });
+      const { graph, summary } = await scanTarget(
+        deps,
+        g,
+        raw,
+        args,
+        context.signal,
+      );
+      const meta = {
+        toolVersions: summary.tools,
+        timestamp: summary.scannedAt,
+      };
+      // The SBOM: only what is in the target, no vulnerability data, so it
+      // stays true for the artifact. Vulnerabilities go to a separate VDR.
+      const sbomDoc = toCycloneDx(presentOnly(graph), {
+        ...meta,
+        includeVulns: false,
+      });
+      handles.push(
+        await context.createFileWriter("cyclonedx", `${key}.cdx`).writeText(
+          JSON.stringify(sbomDoc, null, 1),
+        ),
+      );
+      if (args.vulns) {
+        const vdr = toCycloneDx(graph, { ...meta, includeVulns: true });
+        handles.push(
+          await context.createFileWriter("vdr", `${key}.vdr`).writeText(
+            JSON.stringify(vdr, null, 1),
+          ),
+        );
+      }
+      handles.push(
+        await context.createFileWriter("tree", `${key}.tree`).writeText(
+          renderTree(graph),
+        ),
+      );
+      handles.push(
+        await context.writeResource("sbom", key, {
+          ...summary,
+          files: {
+            cyclonedx: `${key}.cdx`,
+            vdr: args.vulns ? `${key}.vdr` : undefined,
+            tree: `${key}.tree`,
+          },
+        }),
+      );
+    } catch (e) {
+      failures.push(`${raw}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(
+      `${failures.length}/${args.targets.length} target(s) failed:\n${
+        failures.join("\n")
+      }`,
+    );
+  }
+  return { dataHandles: handles };
+}
+
+/** `tools` method body with injected dependencies. */
+export async function toolsImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = z.object({ updateDb: z.boolean().default(false) }).parse(
+    rawArgs,
+  );
+  const g = GlobalArgsSchema.parse(context.globalArgs);
+  const syft = await ensureTool(deps, g, "syft", context.signal);
+  const grype = await ensureTool(deps, g, "grype", context.signal);
+  const env = toolEnv(g);
+  if (args.updateDb) {
+    await must(deps, grype, ["db", "update"], { env, signal: context.signal });
+  }
+  const st = await deps.run(grype, ["db", "status", "-o", "json"], { env });
+  let db: Record<string, unknown> = { valid: false, error: st.stderr };
+  try {
+    db = JSON.parse(st.stdout);
+  } catch { /* keep error */ }
+  const h = await context.writeResource("tools", "tools", {
+    syft: { path: syft, version: await toolVersion(deps, syft) },
+    grype: { path: grype, version: await toolVersion(deps, grype) },
+    grypeDb: {
+      dir: env.GRYPE_DB_CACHE_DIR,
+      valid: db.valid === true,
+      built: String(db.built ?? ""),
+      schemaVersion: String(db.schemaVersion ?? ""),
+    },
+    timestamp: new Date().toISOString(),
+  });
+  return { dataHandles: [h] };
+}
+
+// ---------------------------------------------------------------------------
+// Model
+// ---------------------------------------------------------------------------
+
+/** The `@magistr/sbom` model definition. */
+export const model = {
+  type: "@magistr/sbom",
+  version: "2026.12.11.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    sbom: {
+      description: "Summary of one target's closed dependency graph",
+      schema: SbomSummarySchema,
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
+    tools: {
+      description: "syft / grype binaries and grype database status",
+      schema: z.object({
+        syft: z.object({ path: z.string(), version: z.string() }),
+        grype: z.object({ path: z.string(), version: z.string() }),
+        grypeDb: z.object({
+          dir: z.string(),
+          valid: z.boolean(),
+          built: z.string(),
+          schemaVersion: z.string(),
+        }),
+        timestamp: z.string(),
+      }),
+      lifetime: "infinite",
+      garbageCollection: 5,
+    },
+  },
+  files: {
+    cyclonedx: {
+      description:
+        "SBOM: CycloneDX 1.6 JSON of the components present in the target and their dependency graph (no vulnerability data)",
+      contentType: "application/vnd.cyclonedx+json",
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
+    vdr: {
+      description:
+        "VDR: CycloneDX 1.6 JSON of the full graph (incl. declared-only components) with grype vulnerabilities",
+      contentType: "application/vnd.cyclonedx+json",
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
+    tree: {
+      description: "Indented dependency tree with vulnerability counts",
+      contentType: "text/plain",
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
+  },
+  methods: {
+    scan: {
+      description:
+        "SBOM + vulnerability scan (SCA): recursive dependency graph of images, paths, git repos, packages (purl) or ssh:// Debian hosts; writes a clean SBOM, a VDR and a tree",
+      arguments: ScanArgsSchema,
+      execute: (args: Record<string, unknown>, context: ExecContext) =>
+        scanImpl(defaultDeps, args, context),
+    },
+    tools: {
+      description:
+        "Install pinned syft/grype, report versions and grype DB status",
+      arguments: z.object({
+        updateDb: z.boolean().default(false).describe(
+          "Download the latest grype vulnerability database first",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ExecContext) =>
+        toolsImpl(defaultDeps, args, context),
+    },
+  },
+};

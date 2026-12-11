@@ -1,0 +1,63 @@
+# HAND-MAINTAINED. New extension (2026-12-11), fully compliant on arrival:
+# - the methods, adversarial and coverage suites drive scanImpl / toolsImpl /
+#   ensureTool through an injected CommandRunner, fetcher and downloader, so
+#   no syft, grype, ssh, git or network is needed;
+# - the contract suite runs the pure graph logic on recorded syft, dpkg-query,
+#   deps.dev, go.mod and grype shapes;
+# - the property suite covers tree rendering, the SBOM projection, Depends
+#   parsing, PyPI name folding and purl parsing.
+schemaVersion: 1
+extension: sbom
+tests:
+  contract-fixture:
+    state: present
+    files:
+      - extensions/models/sbom_graph_test.ts
+  methods:
+    state: present
+    files:
+      - extensions/models/sbom_methods_test.ts
+  adversarial:
+    state: present
+    files:
+      - extensions/models/sbom_adversarial_test.ts
+  coverage:
+    state: present
+    files:
+      - extensions/models/sbom_coverage_test.ts
+  property-invariant-flow:
+    state: present
+    files:
+      - extensions/models/sbom_property_test.ts
+watch:
+  # The model pins syft and grype release versions (globalArguments
+  # syftVersion / grypeVersion defaults in sbom.ts); a new release is a
+  # candidate bump of those defaults.
+  state: present
+  issueLabel: sbom-release-watch
+  sources:
+    - kind: github-release
+      repo: anchore/syft
+      baseline: v1.57.2
+    - kind: github-release
+      repo: anchore/grype
+      baseline: v0.122.1
+canary:
+  state: na
+  justification: no service of its own to probe — scan targets are user supplied, and the external APIs it reads (deps.dev, the Go module proxy, GitHub releases) are exercised end to end by every real scan and covered by recorded shapes in the contract suite
+docs:
+  readme:
+    state: present
+    files:
+      - README.md
+  changelog:
+    state: present
+    files:
+      - CHANGELOG.md
+  skill:
+    state: na
+    justification: two self-describing methods (scan, tools), documented in README
+ratchet:
+  rubricVersion: 7
+  baselinePercentage: 87
+  label: "Grade B (A once the repository is verified on publish)"

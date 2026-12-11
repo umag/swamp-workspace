@@ -1,0 +1,49 @@
+manifestVersion: 1
+name: "@magistr/sbom"
+version: "2026.12.11.1"
+license: MIT
+description: |
+  SBOM + vulnerability scan (SCA): a full, recursive software bill of
+  materials for container images, directories, git repositories, registry
+  packages (purl) and live Debian/Ubuntu hosts over SSH, plus a separate
+  vulnerability report (VDR).
+
+  Model `@magistr/sbom`:
+  - `scan`  — catalog each target (syft; dpkg-query over SSH; deps.dev),
+    close the dependency tree by gap filling every language package without
+    edges (deps.dev for npm/PyPI/Cargo/Maven/NuGet, go.mod from the Go proxy
+    for Go), attach grype vulnerabilities to every node, and record per target a
+    summary, a clean SBOM (CycloneDX 1.6, present components, no vulns), a
+    VDR (full graph + vulnerabilities) and a text tree
+  - `tools` — install pinned, checksum-verified syft and grype; report the
+    grype database status
+
+  Debian/Ubuntu nodes keep their source package (debsbom-style), so CVEs filed
+  against source packages line up. Scanners are native binaries downloaded on
+  first use, so the same method runs on a workstation and inside swamp serve.
+
+repository: "https://github.com/umag/swamp-workspace"
+paths:
+  base: manifest
+
+models:
+  - extensions/models/sbom.ts
+
+additionalFiles:
+  - README.md
+  - LICENSE.md
+
+platforms:
+  - darwin-x86_64
+  - darwin-aarch64
+  - linux-x86_64
+  - linux-aarch64
+
+labels:
+  - sbom
+  - cyclonedx
+  - supply-chain
+  - security
+  - vulnerabilities
+  - syft
+  - grype
