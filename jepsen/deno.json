@@ -1,0 +1,29 @@
+{
+  "tasks": {
+    "check": "deno check extensions/models/jepsen_toolchain.ts extensions/models/jepsen_checker.ts extensions/models/jepsen_maelstrom.ts extensions/models/jepsen_cluster.ts extensions/models/jepsen_suite.ts extensions/models/jepsen_kv.ts extensions/models/jepsen_swamp_harness.ts extensions/models/jepsen_helpers_test.ts extensions/models/jepsen_methods_test.ts extensions/models/jepsen_adversarial_test.ts extensions/models/jepsen_swamp_harness_test.ts extensions/models/jepsen_property_test.ts",
+    "test": "deno test --allow-env --allow-read --allow-write --allow-run=/bin/sh extensions/models/",
+    "fmt": "deno fmt",
+    "fmt:check": "deno fmt --check",
+    "lint": "deno lint",
+    "test:soak": "FC_NUM_RUNS=10000 deno test --allow-env --allow-read --allow-write --allow-run=/bin/sh extensions/models/jepsen_property_test.ts"
+  },
+  "imports": {
+    "zod": "npm:zod@4"
+  },
+  "compilerOptions": {
+    "noImplicitAny": false
+  },
+  "fmt": {
+    "lineWidth": 80,
+    "indentWidth": 2,
+    "semiColons": true,
+    "singleQuote": false
+  },
+  "lint": {
+    "rules": {
+      "tags": [
+        "recommended"
+      ]
+    }
+  }
+}

@@ -1,0 +1,2866 @@
+{
+  "description": "Shape profile of a real-estate listing datastore (listings, nearby shops, neighbourhood statistics). Field names, types and string lengths only; no values. Used to generate synthetic records for datastore tests.",
+  "specs": {
+    "apartment": {
+      "weight": 5576,
+      "versionsPerName": 5,
+      "garbageCollection": 5,
+      "sizeBytes": {
+        "p10": 11080,
+        "p50": 14044,
+        "p90": 19079,
+        "max": 24425
+      },
+      "shape": {
+        "searcherObjectId": "str:227",
+        "exchangeObjectId": "str:211",
+        "categoryType": "str:6",
+        "isViewed": "bool",
+        "matchingPercentage": "int",
+        "listingUrl": "str:253",
+        "mainPhotoUrl": "str:214",
+        "objectType": "str:9",
+        "objectDetailedType": "str:12",
+        "soortAppartement": "str:11",
+        "bouwvorm": "str:14",
+        "bouwjaar": "int",
+        "bouwperiode": "null",
+        "ligging": "str:55",
+        "bijzonderheden": "null",
+        "status": "str:9",
+        "isInVeiling": "bool",
+        "aanvaarding": "str:10",
+        "aangebodenSinds": "str:9",
+        "aangebodenSindsIso": "null",
+        "street": "str:10",
+        "houseNumber": "str:3",
+        "city": "str:9",
+        "zipCode": "str:7",
+        "latitude": "float",
+        "longitude": "float",
+        "woonOppervlakte": "int",
+        "inhoudM3": "int",
+        "buitenruimteM2": "null",
+        "externeBergruimteM2": "null",
+        "overigeInpandigeRuimteM2": "null",
+        "aantalKamers": "int",
+        "aantalSlaapkamers": "int",
+        "numberOfBathrooms": "int",
+        "aantalWoonlagen": "int",
+        "gelegenOp": "str:11",
+        "voorzieningen": "str:65",
+        "balkon": "null",
+        "bathroomFeatures": "str:41",
+        "hasBathtub": "bool",
+        "koopPriceLong": "str:24",
+        "koopPriceShort": "str:16",
+        "huurPriceLong": "null",
+        "huurPriceShort": "null",
+        "vraagprijs": "str:16",
+        "vraagprijsEur": "int",
+        "pricePerM2": "str:11",
+        "pricePerM2Eur": "float",
+        "bijdrageVve": "str:8",
+        "bijdrageVveEur": "int",
+        "servicekosten": "null",
+        "servicekostenEur": "null",
+        "energyLabel": "str:1",
+        "energieEinddatum": "str:10",
+        "energieEinddatumIso": "str:10",
+        "verwarming": "str:34",
+        "warmwater": "str:10",
+        "cvKetel": "str:24",
+        "tuin": "str:9",
+        "oppervlakteHoofdtuinM2": "null",
+        "liggingHoofdtuin": "null",
+        "onderhoudBinnen": "str:4",
+        "onderhoudBuiten": "str:17",
+        "permanenteBewoning": "str:2",
+        "huidigGebruik": "str:10",
+        "huidigeBestemming": "str:10",
+        "vvePeriodiekeBijdrage": "str:17",
+        "vveVergadering": "str:2",
+        "vveOnderhoudsplan": "str:2",
+        "vveOpstalverzekering": "str:2",
+        "vveInschrijvingKvk": "str:2",
+        "vveReservefonds": "str:2",
+        "vveLooksHealthy": "bool",
+        "gemeente": "str:9",
+        "sectie": "str:1",
+        "perceelnummer": "str:4",
+        "index": "str:2",
+        "eigendomssituatie": "str:14",
+        "isLeasehold": "bool",
+        "erfpachtAfgekochtTot": "null",
+        "lasten": "null",
+        "lastenEur": "null",
+        "parkeerfaciliteiten": "str:19",
+        "garage": "null",
+        "dakSoort": "str:8",
+        "dakMateriaal": "str:24",
+        "schuurBerging": "null",
+        "floorplanUrls": {
+          "_array": 5,
+          "_item": "str:215"
+        },
+        "bidDeadline": "null",
+        "bidDeadlineIso": "null",
+        "viewingByPlanner": "null",
+        "notaryClause": "null",
+        "usesAmsterdamRingmodel": "null",
+        "hasFinancingReservation": "null",
+        "hasInspectionReservation": "null",
+        "mentionsBezwaartermijn": "null",
+        "clausesRaw": {
+          "_array": 0,
+          "_item": null
+        },
+        "description": "str:3409",
+        "kenmerkenMap": {
+          "status": "str:9",
+          "vraagprijs": "str:16",
+          "prijs per m²": "str:11",
+          "aanvaarding": "str:10",
+          "bijdrage vve p/m": "str:8",
+          "aangeboden sinds": "str:9",
+          "soort object": "str:11",
+          "soort appartement": "str:11",
+          "bouwjaar": "str:4",
+          "bouwvorm": "str:14",
+          "ligging": "str:55",
+          "woonoppervlakte": "str:5",
+          "inhoud": "str:6",
+          "aantal kamers": "str:1",
+          "aantal slaapkamers": "str:1",
+          "aantal badkamers": "str:1",
+          "badkamer voorzieningen": "str:41",
+          "aantal woonlagen": "str:10",
+          "gelegen op": "str:11",
+          "voorzieningen": "str:65",
+          "energieklasse": "str:1",
+          "energie einddatum": "str:10",
+          "verwarming": "str:34",
+          "warmwater": "str:10",
+          "c.v.-ketel": "str:24",
+          "tuin": "str:9",
+          "parkeerfaciliteiten": "str:19",
+          "soort dak": "str:8",
+          "materiaal": "str:24",
+          "permanente bewoning": "str:2",
+          "onderhoud binnen": "str:4",
+          "onderhoud buiten": "str:17",
+          "huidig gebruik": "str:10",
+          "huidige bestemming": "str:10",
+          "periodieke bijdrage": "str:17",
+          "vergadering vve": "str:2",
+          "onderhoudsplan": "str:2",
+          "opstalverzekering": "str:2",
+          "inschrijving kvk": "str:2",
+          "reservefonds": "str:2",
+          "gemeente": "str:9",
+          "sectie": "str:1",
+          "perceelnummer": "str:4",
+          "index": "str:2",
+          "eigendomssituatie": "str:14"
+        },
+        "kenmerkSections": {
+          "_array": 11,
+          "_item": {
+            "name": "str:10",
+            "kenmerken": {
+              "_array": 6,
+              "_item": {
+                "label": "str:6",
+                "value": "str:9"
+              }
+            }
+          }
+        },
+        "fetchedAt": "str:24"
+      }
+    },
+    "apartmentShops": {
+      "weight": 1478,
+      "versionsPerName": 2,
+      "garbageCollection": 3,
+      "sizeBytes": {
+        "p10": 7294,
+        "p50": 18425,
+        "p90": 26797,
+        "max": 30752
+      },
+      "shape": {
+        "apartment": "str:13",
+        "address": "str:25",
+        "center": {
+          "lat": "float",
+          "lon": "float",
+          "geocoded": "bool"
+        },
+        "minutes": "int",
+        "radiusMeters": "int",
+        "types": {
+          "_array": 34,
+          "_item": "str:11"
+        },
+        "belowMeters": "int",
+        "count": "int",
+        "below": {
+          "_array": 0,
+          "_item": null
+        },
+        "shops": {
+          "_array": 230,
+          "_item": {
+            "name": "str:11",
+            "category": "str:10",
+            "lat": "float",
+            "lon": "float",
+            "straightLineMeters": "int"
+          }
+        },
+        "timestamp": "str:24"
+      }
+    },
+    "bundle": {
+      "weight": 962,
+      "versionsPerName": 1,
+      "garbageCollection": 10,
+      "sizeBytes": {
+        "p10": 4901,
+        "p50": 43601,
+        "p90": 44509,
+        "max": 45457
+      },
+      "shape": {
+        "fetchedAt": "str:24",
+        "address": {
+          "postcode": "str:6",
+          "houseNumber": "int",
+          "street": "str:14",
+          "city": "str:9"
+        },
+        "alleCijfersStreet": {
+          "status": "str:2",
+          "fetchedAt": "str:24",
+          "url": "str:52",
+          "httpStatus": "int",
+          "streetSlug": "str:24",
+          "city": "str:9",
+          "pageTitle": "str:27",
+          "buurtSlug": "str:37",
+          "buurtName": "str:27",
+          "wijkSlug": "str:42",
+          "wijkName": "str:32",
+          "postcodes": {
+            "_array": 2,
+            "_item": "str:6"
+          },
+          "charts": {
+            "grafiek_kerncijfers": {
+              "headers": {
+                "_array": 2,
+                "_item": "str:27"
+              },
+              "rows": {
+                "_array": 10,
+                "_item": {
+                  "_array": 2,
+                  "_item": "str:9"
+                }
+              }
+            },
+            "grafiek_geslacht": {
+              "headers": {
+                "_array": 2,
+                "_item": "str:8"
+              },
+              "rows": {
+                "_array": 2,
+                "_item": {
+                  "_array": 2,
+                  "_item": "str:7"
+                }
+              }
+            },
+            "grafiek_leeftijdsgroepen": {
+              "headers": {
+                "_array": 3,
+                "_item": "str:14"
+              },
+              "rows": {
+                "_array": 5,
+                "_item": {
+                  "_array": 3,
+                  "_item": "str:4"
+                }
+              }
+            },
+            "grafiek_soorten_woningen": {
+              "headers": {
+                "_array": 2,
+                "_item": "str:4"
+              },
+              "rows": {
+                "_array": 1,
+                "_item": {
+                  "_array": 2,
+                  "_item": "str:13"
+                }
+              }
+            },
+            "grafiek_gebruiksdoelen": {
+              "headers": {
+                "_array": 4,
+                "_item": "str:12"
+              },
+              "rows": {
+                "_array": 11,
+                "_item": {
+                  "_array": 4,
+                  "_item": "str:24"
+                }
+              }
+            },
+            "grafiek_bouwperiode_panden": {
+              "headers": {
+                "_array": 3,
+                "_item": "str:4"
+              },
+              "rows": {
+                "_array": 11,
+                "_item": {
+                  "_array": 3,
+                  "_item": "str:9"
+                }
+              }
+            },
+            "grafiek_energielabels": {
+              "headers": {
+                "_array": 2,
+                "_item": "str:12"
+              },
+              "rows": {
+                "_array": 12,
+                "_item": {
+                  "_array": 2,
+                  "_item": "str:20"
+                }
+              }
+            }
+          },
+          "summary": {
+            "energyLabels": {
+              "A+++++": "int",
+              "A++++": "int",
+              "A+++": "int",
+              "A++": "int",
+              "A+": "int",
+              "A": "int",
+              "B": "int",
+              "C": "int",
+              "D": "int",
+              "E": "int",
+              "F": "int",
+              "G": "int"
+            },
+            "ageGroups": {},
+            "housingTypes": {
+              "Appartementen": "int"
+            },
+            "buildPeriods": {
+              "Voor 1700": "int",
+              "1700 tot 1900": "int",
+              "1900 tot 1925": "int",
+              "1925 tot 1950": "int",
+              "1950 tot 1970": "int",
+              "1970 tot 1980": "int",
+              "1980 tot 1990": "int",
+              "1990 tot 2000": "int",
+              "2000 tot 2010": "int",
+              "2010 tot 2020": "int",
+              "2020 en later": "int"
+            },
+            "postcodes": "int",
+            "addresses": "int",
+            "addressesWithHousingFunction": "int",
+            "buildings": "int",
+            "parcels": "int",
+            "dwellings": "int",
+            "households": "int",
+            "residents": "int"
+          }
+        },
+        "alleCijfersBuurt": {
+          "status": "str:2",
+          "fetchedAt": "str:24",
+          "url": "str:67",
+          "httpStatus": "int",
+          "buurtSlug": "str:37",
+          "buurtName": "str:72",
+          "pageTitle": "str:72",
+          "categories": {
+            "Bedrijven": {
+              "Bedrijfsvestigingen totaal": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "A Landbouw, bosbouw en visserij": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "B-F Nijverheid en energie": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "G+I Handel en horeca": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "H+J Vervoer, informatie en communicatie": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "K-L Financiële diensten, onroerend goed": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "M-N Zakelijke dienstverlening": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "O-Q Overheid, onderwijs en zorg": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "R-U Cultuur, recreatie, overige diensten": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% A Landbouw, bosbouw en visserij": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% B-F Nijverheid en energie": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% G+I Handel en horeca": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% H+J Vervoer, informatie en communicatie": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% K-L Financiële diensten, onroerend goed": {
+                "value": "str:5",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% M-N Zakelijke dienstverlening": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% O-Q Overheid, onderwijs en zorg": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% R-U Cultuur, recreatie, overige diensten": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Bevolking": {
+              "Inwoners": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Mannen": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Vrouwen": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "0 tot 15 jaar": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "15 tot 25 jaar": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "25 tot 45 jaar": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "45 tot 65 jaar": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "65 jaar of ouder": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Ongehuwd": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Gehuwd": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Gescheiden": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verweduwd": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Mannen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Vrouwen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% 0 tot 15 jaar": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% 15 tot 25 jaar": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% 25 tot 45 jaar": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% 45 tot 65 jaar": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% 65 jaar of ouder": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Ongehuwd": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Gehuwd": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Gescheiden": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Verweduwd": {
+                "value": "str:5",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Geboorten": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboorte relatief": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Sterftes": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Sterfte relatief": {
+                "value": "str:1",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Leerlingen PO": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Leerlingen VO": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Studenten MBO": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Studenten HBO": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Studenten WO": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Praktisch opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Middelbaar opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Hoger opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Praktisch opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Middelbaar opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Hoger opleidingsniveau": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Jongeren met jeugdzorg in natura": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Jongeren met jeugdzorg": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Wmo cliënten": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Wmo cliënten per 1.000 inwoners": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Bevolkingsdichtheid": {
+                "value": "str:6",
+                "unit": "str:14",
+                "year": "str:4"
+              }
+            },
+            "Energie": {
+              "Gemiddelde elektriciteitslevering per woning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitsteruglevering per woning": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "% Woningen met zonnestroom": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen hoofdzakelijk elektrisch verwarmd": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitslevering appartement": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitslevering tussenwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitslevering hoekwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitslevering twee-onder-één-kap woning": {
+                "value": "str:9",
+                "unit": "str:16",
+                "year": "str:9"
+              },
+              "Gemiddelde elektriciteitslevering vrijstaande woning": {
+                "value": "str:9",
+                "unit": "str:16",
+                "year": "str:9"
+              },
+              "Gemiddelde elektriciteitslevering huurwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddelde elektriciteitslevering koopwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik per woning": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "% Woningen met stadsverwarming": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Aardgasvrije woningen": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Aardgaswoningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik appartement": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik tussenwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik hoekwoning": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik twee-onder-één-kap woning": {
+                "value": "str:9",
+                "unit": "str:16",
+                "year": "str:9"
+              },
+              "Gemiddeld aardgasverbruik vrijstaande woning": {
+                "value": "str:9",
+                "unit": "str:16",
+                "year": "str:9"
+              },
+              "Gemiddeld aardgasverbruik koopwoning": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Gemiddeld aardgasverbruik huurwoning": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Publieke laadpalen": {
+                "value": "str:9",
+                "unit": "str:6",
+                "year": "str:9"
+              },
+              "Adressen zonder energielabel": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met voorlopig energielabel": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met definitief energielabel": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A+++++": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A++++": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A+++": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A++": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A+": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels A": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels B": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels C": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels D": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels E": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels F": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Energielabels G": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              }
+            },
+            "Gezondheid-gedrag": {
+              "Rookt tabak": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Voldoet aan de alcoholrichtlijn": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Drinken": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Zwaar drinken": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Overmatig drinken": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Overgewicht": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstig overgewicht (obesitas)": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Voldoet aan de beweegrichtlijn": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Wekelijks sporten": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Lopen en/of fietsen naar school of werk": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Lopen naar school of werk": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Fietsen naar school of werk": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Gezondheid-overig": {
+              "Eenzaam": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstig eenzaam": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Emotioneel eenzaam": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Sociaal eenzaam": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Matig/veel regie over het eigen leven": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Moeite met rondkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Krijgt steun van anderen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder door buren": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder door wegverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder weg >50 km/uur": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder weg <50 km/uur": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder door treinverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder door vliegverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige geluidhinder door windturbines": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige slaapverstoring wegverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige slaapverstoring treinverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige slaapverstoring vliegverkeer": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstige slaapverstoring buren": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Tevreden met de woning": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Tevreden met de woonomgeving": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Tevreden met het groen in de omgeving": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Kan goed verkoeling vinden binnen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Kan goed verkoeling vinden buiten": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Vrijwilligerswerk": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Mantelzorger": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Gezondheid-ziekte": {
+              "Goed ervaren gezondheid": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Één of meer langdurige aandoeningen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Beperkt vanwege gezondheid": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Ernstig beperkt vanwege gezondheid": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Één of meerdere keren gevallen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Langdurige ziekte en beperkt": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Lage veerkracht": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Hoge veerkracht": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Hoog risico op angst of depressie": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Suïcide gedachten de laatste 12 maanden": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "(Heel) veel stress in afgelopen 4 weken": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Één of meer lichamelijke beperkingen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Beperking in horen": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Beperking in zien": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Beperking in bewegen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Broze gezondheid": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Broze metale gezondheid": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Broze lichamelijke gezondheid": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Broze gezondheid in het sociale domein": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Huishoudens": {
+              "Huishoudens": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Eenpersoonshuishoudens": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Meerpersoonshuishoudens": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Meerpersoonshuishoudens zonder kinderen": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Meerpersoonshuishoudens met kinderen": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Eenpersoonshuishoudens": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Meerpersoonshuishoudens": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Meerpersoonshuishoudens zonder kinderen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Meerpersoonshuishoudens met kinderen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Gemiddelde huishoudensgrootte": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              }
+            },
+            "Inkomen": {
+              "Werkzame beroepsbevolking": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Netto arbeidsparticipatie": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Werknemers": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Werknemers met vaste arbeidsrelatie": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Werknemers met flexibele arbeidsrelatie": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Zelfstandigen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Inkomensontvangers": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Inkomensontvangers per 1.000 inwoners": {
+                "value": "str:3",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Gemiddeld inkomen per inkomensontvanger": {
+                "value": "str:7",
+                "unit": "str:17",
+                "year": "str:4"
+              },
+              "Gemiddeld inkomen per inwoner": {
+                "value": "str:7",
+                "unit": "str:17",
+                "year": "str:4"
+              },
+              "40% personen met laagste inkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "20% personen met hoogste inkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Personen in armoede": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Personen tot 25% boven armoedegrens": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Gemiddeld huishoudinkomen": {
+                "value": "str:7",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "40% huishoudens met laagste inkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "20% huishoudens met hoogste inkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huishoudens met een laag inkomen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huishoudens onder of rond sociaal minimum": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huishoudens tot 110% van sociaal minimum": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huishoudens tot 120% van sociaal minimum": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Mediaan vermogen van particuliere huishoudens": {
+                "value": "str:6",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Personen per soort uitkering - Bijstand": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personen per soort uitkering - AO": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personen per soort uitkering - WW": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personen per soort uitkering - AOW": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Personen per soort uitkering - Bijstand": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Personen per soort uitkering - AO": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Personen per soort uitkering - WW": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Personen per soort uitkering - AOW": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Migratie": {
+              "Herkomst Nederland": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Herkomst buiten Nederland": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Herkomst Europa": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Herkomst buiten Europa": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Herkomst Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Herkomst buiten Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Herkomst Europa": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Herkomst buiten Europa": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Geboren in Nederland met herkomst Nederland": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren in Nederland met herkomst Europa": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren in Nederland met herkomst buiten Europa": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren in Nederland met herkomst buiten Nederland": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren in Nederland": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren buiten Nederland met herkomst Europa": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren buiten Nederland met herkomst buiten Europa": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geboren buiten Nederland": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Geboren in Nederland met herkomst Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren in Nederland met herkomst Europa": {
+                "value": "str:5",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren in Nederland met herkomst buiten Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren in Nederland met herkomst buiten Europa": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren in Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren buiten Nederland met herkomst Europa": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren buiten Nederland met herkomst buiten Europa": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Geboren buiten Nederland": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Autochtoon": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Westers": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Niet-westers": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Nederlandse Antillen en Aruba": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Marokko": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Suriname": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Turkije": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Overig niet-westers": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              }
+            },
+            "Misdrijven": {
+              "Misdrijven": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Diefstal": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Geweld en seksmisdrijven": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Milieu overtredingen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Oplichting": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verkeersovertredingen": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Vernieling": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Overige misdrijven": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Misdrijven per 1.000 inwoners": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Diefstal per 1.000 inwoners": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Geweld en seksmisdrijven per 1.000 inwoners": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Milieu overtredingen per 1.000 inwoners": {
+                "value": "str:1",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Oplichting per 1.000 inwoners": {
+                "value": "str:1",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Verkeersovertredingen per 1.000 inwoners": {
+                "value": "str:2",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Vernieling per 1.000 inwoners": {
+                "value": "str:1",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Overige misdrijven per 1.000 inwoners": {
+                "value": "str:1",
+                "unit": "str:25",
+                "year": "str:4"
+              }
+            },
+            "Nabijheid voorzieningen": {
+              "Huisartsenpraktijk afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Huisartsenpraktijken binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Huisartsenpraktijken binnen 3 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Huisartsenpraktijken binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Huisartsenpost afstand": {
+                "value": "str:1",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Apotheek afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Ziekenhuis met poli afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Ziekenhuizen met poli binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Ziekenhuizen met poli binnen 10 km": {
+                "value": "str:1",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Ziekenhuizen met poli binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Ziekenhuis zonder poli afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Ziekenhuizen zonder poli binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Ziekenhuizen zonder poli binnen 10 km": {
+                "value": "str:1",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Ziekenhuizen zonder poli binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Supermarkt afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Supermarkten binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Supermarkten binnen 3 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Supermarkten binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Overige dagelijkse levensmiddelen afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Overige dagelijkse levensmiddelen binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Overige dagelijkse levensmiddelen binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Overige dagelijkse levensmiddelen binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Warenhuis afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Warenhuizen binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Warenhuizen binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Warenhuizen binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Café afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Cafés binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Cafés binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Cafés binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Cafetaria afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Cafetaria binnen 1 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Cafetaria binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Cafetaria binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Restaurant afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Restaurants binnen 1 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Restaurants binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Restaurants binnen 5 km": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Hotel afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Hotels binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Hotels binnen 10 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Hotels binnen 20 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Kinderdagverblijf afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Kinderdagverblijven binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Kinderdagverblijven binnen 3 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Kinderdagverblijven binnen 5 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Buitenschoolseopvang afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Buitenschoolseopvang binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Buitenschoolseopvang binnen 3 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Buitenschoolseopvang binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Basisonderwijs afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Basisonderwijs binnen 1 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Basisonderwijs binnen 3 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Basisonderwijs binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Voortgezet onderwijs afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Voortgezet onderwijs binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Voortgezet onderwijs binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Voortgezet onderwijs binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "VMBO afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "VMBO binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "VMBO binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "VMBO binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "HAVO VWO afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "HAVO VWO binnen 3 km": {
+                "value": "str:3",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "HAVO VWO binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "HAVO VWO binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Openbaar groen afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Park of plantsoen afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Dagrecreatief terrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Bos afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Open natuurlijk terrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Open droog natuurlijk terrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Open nat natuurlijk terrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Semi-openbaar groen afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Sportterrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Volkstuin afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Verblijfsrecreatief terrein afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Begraafplaats afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Recreatief binnenwater afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Oprit hoofdverkeersweg afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Treinstation afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Belangrijk overstapstation afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Bibliotheek afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Zwembad afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Kunstijsbaan afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Podiumkunsten afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Podiumkunsten binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Podiumkunsten binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Podiumkunsten binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Poppodium afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Bioscoop afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Bioscopen binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Bioscopen binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Bioscopen binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Sauna afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Zonnebank afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Museum afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Musea binnen 5 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Musea binnen 10 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Musea binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Attractie afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Attracties binnen 10 km": {
+                "value": "str:1",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Attracties binnen 20 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Attracties binnen 50 km": {
+                "value": "str:2",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Brandweerkazerne afstand": {
+                "value": "str:3",
+                "unit": "str:24",
+                "year": "str:4"
+              }
+            },
+            "Omgeving": {
+              "Regiocode": {
+                "value": "str:10",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Regionaam": {
+                "value": "str:27",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Soort regio": {
+                "value": "str:5",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Sorteercode": {
+                "value": "str:8",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Oppervlakte totaal": {
+                "value": "str:2",
+                "unit": "str:15",
+                "year": "str:4"
+              },
+              "Oppervlakte land": {
+                "value": "str:2",
+                "unit": "str:15",
+                "year": "str:4"
+              },
+              "Oppervlakte water": {
+                "value": "str:1",
+                "unit": "str:15",
+                "year": "str:4"
+              },
+              "Mate van stedelijkheid": {
+                "value": "str:1",
+                "unit": "str:13",
+                "year": "str:4"
+              },
+              "Omgevingsadressendichtheid": {
+                "value": "str:5",
+                "unit": "str:24",
+                "year": "str:4"
+              },
+              "Adressen totaal": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met postcode": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met woonfunctie": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met bijeenkomstfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met celfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met gezondheidszorgfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met industriefunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met kantoorfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met logiesfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met onderwijsfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met sportfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met winkelfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met overige gebruiksfunctie": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verblijfsobjecten": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Ligplaatsen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Standplaatsen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Percelen met adres": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met perceel": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen binnen bebouwde kom": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen buiten bebouwde kom": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen binnen bebouwde kom": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen buiten bebouwde kom": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres voor 1700": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1700 tot 1900": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1900 tot 1925": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1925 tot 1950": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1950 tot 1970": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1970 tot 1980": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1980 tot 1990": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 1990 tot 2000": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 2000 tot 2010": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 2010 tot 2020": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Panden met adres 2020 en later": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand voor 1700": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1700 tot 1900": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1900 tot 1925": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1925 tot 1950": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1950 tot 1970": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1970 tot 1980": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1980 tot 1990": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 1990 tot 2000": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 2000 tot 2010": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 2010 tot 2020": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Adressen met pand 2020 en later": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Postcodegebied": {
+                "value": "str:13",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Meest voorkomende postcode": {
+                "value": "str:4",
+                "unit": "str:4",
+                "year": "str:4"
+              },
+              "Dekkingspercentage meest voorkomende postcode": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            },
+            "Verkeersongevallen": {
+              "Verkeersongevallen totaal": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verkeersongevallen uitsluitend materiële schade": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verkeersongevallen letselschade": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Verkeersongevallen dodelijk": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              }
+            },
+            "Vervoer": {
+              "Personenauto’s totaal": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personenauto’s - brandstof benzine": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personenauto’s - overige brandstof": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personenauto’s per huishouden": {
+                "value": "str:4",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Personenauto’s naar oppervlakte": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Motorfietsen": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              }
+            },
+            "Woningen": {
+              "Woningvoorraad": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen per 1.000 inwoners": {
+                "value": "str:3",
+                "unit": "str:25",
+                "year": "str:4"
+              },
+              "Nieuwbouw woningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Niet-woningvoorraad": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Nieuwbouw niet-woningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Gemiddelde woningwaarde": {
+                "value": "str:8",
+                "unit": "str:17",
+                "year": "str:4"
+              },
+              "Woningwaarde klasse": {
+                "value": "str:21",
+                "unit": "str:16",
+                "year": "str:4"
+              },
+              "Eengezinswoningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Meergezinswoningen": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Koopwoningen": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Huurwoningen": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Huurwoningen woningcorporaties": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Huurwoningen overige verhuurders": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Eigendom onbekend": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Bewoond": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Onbewoond": {
+                "value": "str:2",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Koopwoningen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huurwoningen": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huurwoningen woningcorporaties": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Huurwoningen overige verhuurders": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Eigendom onbekend": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Eengezinswoningen": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Meergezinswoningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Bewoond": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Onbewoond": {
+                "value": "str:2",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Appartementen": {
+                "value": "str:5",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Tussenwoningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Hoekwoningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Twee-onder-één-kap woningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Vrijstaande woningen": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningtype onbekend": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Appartementen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Tussenwoningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Hoekwoningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Twee-onder-één-kap woningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Vrijstaande woningen": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningtype onbekend": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "Woningen voor 1945": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 1945 tot 1965": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 1965 tot 1975": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 1975 tot 1985": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 1985 tot 1995": {
+                "value": "str:3",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 1995 tot 2005": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 2005 tot 2015": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 2015 tot 2025": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen 2025 en later": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "Woningen bouwjaar onbekend": {
+                "value": "str:1",
+                "unit": "str:6",
+                "year": "str:4"
+              },
+              "% Woningen voor 1945": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 1945 tot 1965": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 1965 tot 1975": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 1975 tot 1985": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 1985 tot 1995": {
+                "value": "str:3",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 1995 tot 2005": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 2005 tot 2015": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 2015 tot 2025": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen 2025 en later": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              },
+              "% Woningen bouwjaar onbekend": {
+                "value": "str:4",
+                "unit": "str:10",
+                "year": "str:4"
+              }
+            }
+          },
+          "summary": {
+            "dwellings": "int",
+            "averagePropertyValueEur": "int",
+            "averagePropertyValueYear": "str:4",
+            "rentalSharePct": "int",
+            "apartmentSharePct": "int",
+            "ownerOccupiedSharePct": "int",
+            "avgIncomeEur": "int",
+            "avgIncomeYear": "str:4",
+            "totalCrimes": "int",
+            "crimesYear": "str:4",
+            "crimesPer1000": "int",
+            "thefts": "int",
+            "violentCrimes": "int",
+            "vandalism": "int",
+            "migrantSharePct": "int",
+            "outsideEuMigrantSharePct": "int",
+            "businesses": "int",
+            "avgElectricityKwh": "int",
+            "avgGasM3": "int",
+            "energyLabels": {
+              "A+++++": "int",
+              "A++++": "int",
+              "A+++": "int",
+              "A++": "int",
+              "A+": "int",
+              "A": "int",
+              "B": "int",
+              "C": "int",
+              "D": "int",
+              "E": "int",
+              "F": "int",
+              "G": "int"
+            },
+            "energyLabelsAddressesWithDefinitive": "int",
+            "energyLabelsAddressesWithProvisional": "int",
+            "energyLabelsAddressesWithout": "int"
+          }
+        },
+        "miljoenhuizen": {
+          "status": "str:11",
+          "fetchedAt": "str:24",
+          "url": "str:64",
+          "httpStatus": "int"
+        },
+        "allochtonenmeter": {
+          "status": "str:11",
+          "fetchedAt": "str:24",
+          "url": "str:45",
+          "error": "str:12",
+          "postcode4": "str:4"
+        },
+        "huispedia": {
+          "status": "str:13",
+          "fetchedAt": "str:24",
+          "error": "str:114"
+        },
+        "epOnline": {
+          "status": "str:13",
+          "fetchedAt": "str:24",
+          "error": "str:151"
+        }
+      }
+    }
+  },
+  "churn": {
+    "writesPerWriteHour": {
+      "p50": 2,
+      "max": 335
+    },
+    "note": "steady trickle plus bulk bursts of a few hundred writes"
+  }
+}
