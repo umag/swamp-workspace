@@ -1034,3 +1034,71 @@ export function unameRelease(uname: string): string {
   const m = /^(\d+\.\d+\.\d+-\d+)/.exec(uname.trim());
   return m ? m[1] : uname.trim();
 }
+
+/**
+ * Rebuild a graph from a CycloneDX document this extension wrote (a VDR or an
+ * SBOM): components, dependencies, properties and the present flag. The
+ * vulnerabilities are dropped, so a fresh grype pass can attach current ones
+ * without rebuilding the dependency graph.
+ */
+export function fromCycloneDx(doc: Record<string, unknown>): Graph {
+  const meta = (doc.metadata ?? {}) as Record<string, unknown>;
+  const toNode = (c: Record<string, unknown>, isRoot: boolean): GraphNode => {
+    const props: Record<string, string> = {};
+    const cpes: string[] = [];
+    if (typeof c.cpe === "string") cpes.push(c.cpe);
+    for (
+      const p of (c.properties ?? []) as Array<{ name: string; value: string }>
+    ) {
+      // syft:cpe23 repeats, one per extra CPE: a map would keep only the last.
+      if (p.name === "syft:cpe23") cpes.push(p.value);
+      else props[p.name] = p.value;
+    }
+    const origin =
+      (props["swamp-sbom:origin"] ?? (isRoot ? "target" : "scan")) as Origin;
+    const present = props["swamp-sbom:present"] !== "false";
+    delete props["swamp-sbom:origin"];
+    delete props["swamp-sbom:present"];
+    const purl = typeof c.purl === "string" ? c.purl : undefined;
+    const licenses = ((c.licenses ?? []) as Array<Record<string, unknown>>)
+      .map((l) =>
+        typeof l.expression === "string" ? l.expression : String(
+          (l.license as Record<string, unknown> | undefined)?.name ?? "",
+        )
+      ).filter((l) => l !== "");
+    return {
+      ref: String(c["bom-ref"]),
+      name: String(c.name ?? ""),
+      version: String(c.version ?? ""),
+      ecosystem: isRoot
+        ? "target"
+        : (purl
+          ? ecosystemOf(String(props["syft:type"] ?? ""), purl)
+          : String(props["syft:type"] ?? "unknown")),
+      purl,
+      cpes: cpes.length > 0 ? cpes : undefined,
+      type: (c.type ?? "library") as GraphNode["type"],
+      origin,
+      present,
+      licenses,
+      properties: props,
+      vulns: [],
+    };
+  };
+  const rootComp = meta.component as Record<string, unknown> | undefined;
+  if (!rootComp) {
+    throw new Error("CycloneDX document has no metadata.component");
+  }
+  const g = newGraph(toNode(rootComp, true));
+  for (const c of (doc.components ?? []) as Array<Record<string, unknown>>) {
+    addNode(g, toNode(c, false));
+  }
+  for (
+    const d of (doc.dependencies ?? []) as Array<
+      { ref: string; dependsOn?: string[] }
+    >
+  ) {
+    for (const t of d.dependsOn ?? []) addEdge(g, d.ref, t);
+  }
+  return g;
+}

@@ -33,6 +33,7 @@ import {
   DPKG_FORMAT,
   fetchDepsDev,
   type Fetcher,
+  fromCycloneDx,
   gapFill,
   type GapFillResult,
   type Graph,
@@ -52,6 +53,18 @@ import {
   toCycloneDx,
   unameRelease,
 } from "./sbom_graph.ts";
+import {
+  BUCKETS,
+  buildSnapshot,
+  diffSnapshots,
+  fetchGoOs,
+  type Finding,
+  groupActions,
+  type ModuleFacts,
+  moduleName,
+  type Snapshot,
+  triage,
+} from "./sbom_triage.ts";
 
 const HOME = Deno.env.get("HOME") ?? "/tmp";
 
@@ -99,6 +112,26 @@ interface ExecContext {
     name: string,
   ) => { writeText: (text: string) => Promise<{ name: string }> };
   logger?: { info: (msg: string, meta?: Record<string, unknown>) => void };
+  readResource?: (
+    name: string,
+    version?: number,
+  ) => Promise<Record<string, unknown> | null>;
+  modelType?: string;
+  modelId?: string;
+  dataRepository?: {
+    findByName: (
+      type: string,
+      modelId: string,
+      name: string,
+      version?: number,
+    ) => Promise<{ version: number } | null>;
+    getContent?: (
+      type: string,
+      modelId: string,
+      name: string,
+      version?: number,
+    ) => Promise<Uint8Array | null>;
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -298,7 +331,94 @@ export type Target =
     version: string;
     raw: string;
   }
-  | { kind: "host"; host: string; user?: string; port?: number; raw: string };
+  | { kind: "host"; host: string; user?: string; port?: number; raw: string }
+  | {
+    kind: "container";
+    host: string;
+    user?: string;
+    port?: number;
+    container: string;
+    raw: string;
+  };
+
+/** What a timeline groups scans by, and the version each scan saw. */
+export interface Asset {
+  name: string;
+  version: string;
+  /** "running" when read from a live container or host, else "artifact". */
+  observed: "running" | "artifact";
+}
+
+/**
+ * Image repository of an image reference, normalised the way Docker resolves
+ * it: scheme prefixes, tag and digest dropped; `docker.io/library/` and
+ * `docker.io/` removed. `traefik:v3.6` → `traefik`, `ghcr.io/o/a@sha256:…` →
+ * `ghcr.io/o/a`.
+ */
+export function imageRepository(ref: string): string {
+  let r = ref.replace(
+    /^(registry|docker|podman|oci-archive|docker-archive):/,
+    "",
+  );
+  r = r.split("@")[0];
+  const slash = r.lastIndexOf("/");
+  const colon = r.lastIndexOf(":");
+  if (colon > slash) r = r.slice(0, colon);
+  r = r.replace(/^(index\.)?docker\.io\//, "").replace(/^library\//, "");
+  return r.toLowerCase();
+}
+
+/** Tag of an image reference, else a short digest, else "". */
+export function imageVersion(ref: string): string {
+  const r = ref.replace(/^(registry|docker|podman):/, "");
+  const [name, digest] = r.split("@");
+  const slash = name.lastIndexOf("/");
+  const colon = name.lastIndexOf(":");
+  if (colon > slash) return name.slice(colon + 1);
+  return digest ? digest.replace(/^sha256:/, "").slice(0, 12) : "";
+}
+
+/** The asset a scan belongs to and the version it saw, for every target kind. */
+export function assetOf(
+  t: Target,
+  root: { name: string; version: string },
+  extra: { runningKernel?: string; imageRef?: string } = {},
+): Asset {
+  switch (t.kind) {
+    case "image":
+      return {
+        name: imageRepository(t.ref),
+        version: imageVersion(t.ref) || root.version,
+        observed: "artifact",
+      };
+    case "container": {
+      const ref = extra.imageRef ?? "";
+      return {
+        name: imageRepository(ref) || t.container,
+        version: root.version || imageVersion(ref),
+        observed: "running",
+      };
+    }
+    case "host":
+      return {
+        name: t.host,
+        version: [root.version, extra.runningKernel].filter(Boolean).join(
+          " · ",
+        ),
+        observed: "running",
+      };
+    case "package":
+      return {
+        name: `${t.ecosystem}/${t.name}`,
+        version: t.version,
+        observed: "artifact",
+      };
+    case "repo":
+      return { name: t.url, version: root.version, observed: "artifact" };
+    case "path":
+      return { name: t.path, version: root.version, observed: "artifact" };
+  }
+}
 
 const PURL_ECOSYSTEM: Record<string, string> = {
   npm: "npm",
@@ -338,6 +458,23 @@ export function parseTarget(raw: string): Target {
       ecosystem: eco,
       name,
       version: decodeURIComponent(m[3]),
+      raw: t,
+    };
+  }
+  if (t.startsWith("container+ssh://")) {
+    const u = new URL(t.replace(/^container\+/, ""));
+    const container = decodeURIComponent(u.pathname.replace(/^\//, ""));
+    if (!u.hostname || !/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(container)) {
+      throw new Error(
+        `container target is container+ssh://[user@]host[:port]/<container>: ${t}`,
+      );
+    }
+    return {
+      kind: "container",
+      host: u.hostname,
+      user: u.username || undefined,
+      port: u.port ? Number(u.port) : undefined,
+      container,
       raw: t,
     };
   }
@@ -412,6 +549,14 @@ interface Catalog {
   host?: HostFacts;
   /** The catalog is already a closed graph (deps.dev package mode). */
   complete?: boolean;
+  /** Full kernel-module facts (ssh targets only), for triage. */
+  modules?: ModuleFacts;
+  /** Image reference a scanned container runs. */
+  imageRef?: string;
+  /** What decides a graph rebuild (container image digest or id). */
+  fingerprint?: string;
+  /** The graph came from the previous scan (fingerprint unchanged). */
+  reused?: boolean;
 }
 
 async function syftCatalog(
@@ -446,9 +591,39 @@ export interface HostFacts {
   obsolete: string[];
   /** Installed packages a repository offers a newer version of. */
   upgradable: Array<{ name: string; installed: string; candidate: string }>;
+  /** Kernel modules of the running kernel (`/proc/modules`, modprobe config). */
+  modules: {
+    loaded: string[];
+    disabled: string[];
+    builtinCount: number;
+    availableCount: number;
+  };
 }
 
 const SEP = "---SWAMP-SBOM---";
+
+/**
+ * Remote script parts that read kernel-module facts, each separated by SEP:
+ * loaded (/proc/modules); disabled (modprobe `blacklist`, `install <m>
+ * /bin/false|true`, kernel `module_blacklist=`); built-in (modules.builtin);
+ * available (modules.dep). Every part tolerates a missing file.
+ */
+const MODULE_PARTS = [
+  `echo ${SEP}`,
+  "(cut -d' ' -f1 /proc/modules 2>/dev/null || true)",
+  `echo ${SEP}`,
+  `((modprobe --showconfig 2>/dev/null | awk '$1=="blacklist"{print $2} $1=="install" && $3 ~ /^(\\/usr)?\\/bin\\/(false|true)$/ {print $2}'; tr ' ' '\\n' < /proc/cmdline | sed -n 's/^module_blacklist=//p' | tr ',' '\\n') || true)`,
+  `echo ${SEP}`,
+  "(sed 's#.*/##; s/[.]ko.*$//' /lib/modules/$(uname -r)/modules.builtin 2>/dev/null || true)",
+  `echo ${SEP}`,
+  "(sed 's#:.*##; s#.*/##; s/[.]ko.*$//' /lib/modules/$(uname -r)/modules.dep 2>/dev/null || true)",
+];
+
+/** Parse one SEP-delimited list of module names (normalised, unique, sorted). */
+export function moduleList(s: string): string[] {
+  return [...new Set(s.split("\n").map(moduleName).filter((x) => x !== ""))]
+    .sort();
+}
 
 async function hostCatalog(
   deps: Deps,
@@ -470,6 +645,7 @@ async function hostCatalog(
       `dpkg-query -W -f='${DPKG_FORMAT}'`,
       `echo ${SEP}`,
       "(apt list --installed 2>/dev/null || true)",
+      ...MODULE_PARTS,
     ].join(" && "),
   );
   const out = await must(deps, "ssh", args, { signal });
@@ -477,7 +653,22 @@ async function hostCatalog(
   if (parts.length < 3) {
     throw new Error(`${t.host}: no dpkg-query output (not Debian/Ubuntu?)`);
   }
-  const [unamePart, osPart, dpkgPart, aptPart = ""] = parts;
+  const [
+    unamePart,
+    osPart,
+    dpkgPart,
+    aptPart = "",
+    loadedPart = "",
+    disabledPart = "",
+    builtinPart = "",
+    availablePart = "",
+  ] = parts;
+  const modules: ModuleFacts = {
+    loaded: moduleList(loadedPart),
+    disabled: moduleList(disabledPart),
+    builtin: moduleList(builtinPart),
+    available: moduleList(availablePart),
+  };
   const [runningKernel = "", kernelBuild = ""] = unamePart.split("\n");
   const running = unameRelease(runningKernel);
   const os = parseOsRelease(osPart);
@@ -538,7 +729,14 @@ async function hostCatalog(
         .sort((a, b) => a.release.localeCompare(b.release)),
       obsolete: obsolete.sort(),
       upgradable: upgradable.sort((a, b) => a.name.localeCompare(b.name)),
+      modules: {
+        loaded: modules.loaded,
+        disabled: modules.disabled,
+        builtinCount: modules.builtin.length,
+        availableCount: modules.available.length,
+      },
     },
+    modules,
   };
 }
 
@@ -604,6 +802,7 @@ async function catalog(
   t: Target,
   platform: string | null | undefined,
   signal?: AbortSignal,
+  prior?: PriorLookup,
 ): Promise<Catalog> {
   switch (t.kind) {
     case "image":
@@ -656,6 +855,133 @@ async function catalog(
       return await packageCatalog(deps, g, t, signal);
     case "host":
       return await hostCatalog(deps, g, t, signal);
+    case "container":
+      return await containerCatalog(deps, g, t, signal, prior);
+  }
+}
+
+/**
+ * The image a running container uses, read from the host with `docker
+ * inspect`: its configured reference, image id and repo digests.
+ */
+export function parseContainerInspect(out: string): {
+  imageRef: string;
+  imageId: string;
+  repoDigests: string[];
+} {
+  const [imageRef = "", imageId = "", digests = "[]"] = out.trim().split("\n");
+  let repoDigests: string[] = [];
+  try {
+    repoDigests = JSON.parse(digests) as string[];
+  } catch {
+    repoDigests = [];
+  }
+  return { imageRef: imageRef.trim(), imageId: imageId.trim(), repoDigests };
+}
+
+/** What the previous scan of a target left: its fingerprint and VDR. */
+export interface Prior {
+  fingerprint?: string;
+  vdr?: Record<string, unknown>;
+}
+
+/** Looks up the previous scan of the current target, when reuse is on. */
+export type PriorLookup = () => Promise<Prior | null>;
+
+function sshArgs(
+  g: GlobalArgs,
+  t: { host: string; user?: string; port?: number },
+): string[] {
+  const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=15"];
+  if (g.sshIdentityFile) args.push("-i", g.sshIdentityFile);
+  if (t.port) args.push("-p", String(t.port));
+  args.push(t.user ? `${t.user}@${t.host}` : t.host);
+  return args;
+}
+
+/** Rebuild the catalog from the previous scan's VDR (same image digest). */
+function reusedCatalog(vdr: Record<string, unknown>): Catalog {
+  const graph = fromCycloneDx(vdr);
+  const root = graph.nodes.get(graph.root)!;
+  const d = /^([^:]+):(.*)$/.exec(root.properties["scan:distro"] ?? "");
+  return {
+    graph,
+    distro: d ? { id: d[1], versionID: d[2], name: d[1] } : undefined,
+    goAddMissing: false,
+    complete: true,
+    reused: true,
+  };
+}
+
+async function containerCatalog(
+  deps: Deps,
+  g: GlobalArgs,
+  t: Extract<Target, { kind: "container" }>,
+  signal?: AbortSignal,
+  prior?: PriorLookup,
+): Promise<Catalog> {
+  // The container name is validated to [A-Za-z0-9_.-] by parseTarget.
+  const info = parseContainerInspect(
+    await must(deps, "ssh", [
+      ...sshArgs(g, t),
+      `img=$(docker inspect -f '{{.Image}}' ${t.container}) && ` +
+      `docker inspect -f '{{.Config.Image}}' ${t.container} && echo "$img" && ` +
+      `docker image inspect -f '{{json .RepoDigests}}' "$img"`,
+    ], { signal }),
+  );
+  if (!info.imageRef) {
+    throw new Error(`${t.host}/${t.container}: docker inspect gave no image`);
+  }
+  const repo = imageRepository(info.imageRef);
+  const pinned = info.repoDigests.find((d) => imageRepository(d) === repo) ??
+    info.repoDigests[0];
+  // The fingerprint is what decides a rebuild: the registry digest, or the
+  // local image id for an image built on the host.
+  const fingerprint = pinned ? pinned.split("@")[1] : info.imageId;
+  const base = { imageRef: info.imageRef, fingerprint };
+
+  const prev = prior ? await prior() : null;
+  if (prev?.fingerprint === fingerprint && prev.vdr) {
+    return { ...reusedCatalog(prev.vdr), ...base };
+  }
+
+  const root = rootNode(t.container, imageVersion(info.imageRef), "container");
+  root.properties["container:host"] = t.host;
+  root.properties["container:imageRef"] = info.imageRef;
+  root.properties["container:imageDigest"] = fingerprint;
+  if (pinned) {
+    const cat = await syftCatalog(
+      deps,
+      g,
+      `registry:${pinned}`,
+      root,
+      undefined,
+      signal,
+    );
+    return { ...cat, ...base };
+  }
+  // Built on the host: no registry has it. Stream it with docker save.
+  const dir = await Deno.makeTempDir({ prefix: "swamp-sbom-image-" });
+  try {
+    const file = `${dir}/image.tar`;
+    await must(deps, "sh", [
+      "-c",
+      'ssh "$@" > "$SBOM_OUT"',
+      "sh",
+      ...sshArgs(g, t),
+      `docker save ${info.imageId}`,
+    ], { env: { SBOM_OUT: file }, signal });
+    const cat = await syftCatalog(
+      deps,
+      g,
+      `docker-archive:${file}`,
+      root,
+      undefined,
+      signal,
+    );
+    return { ...cat, ...base };
+  } finally {
+    await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
 }
 
@@ -679,6 +1005,9 @@ const ScanArgsSchema = z.object({
   maxLookups: z.number().int().min(0).default(5000).describe(
     "Cap on gap-fill lookups per target",
   ),
+  reuseGraph: z.boolean().default(true).describe(
+    "Reuse the previous dependency graph when the fingerprint (image digest) is unchanged; false rebuilds every graph",
+  ),
 });
 
 const VulnEntrySchema = z.object({
@@ -695,7 +1024,20 @@ const VulnEntrySchema = z.object({
 /** Summary of one scanned target (the `sbom` resource). */
 export const SbomSummarySchema = z.object({
   target: z.string(),
-  kind: z.enum(["image", "path", "repo", "package", "host"]),
+  kind: z.enum(["image", "path", "repo", "package", "host", "container"]),
+  asset: z.object({
+    name: z.string(),
+    version: z.string(),
+    observed: z.enum(["running", "artifact"]),
+  }).optional().describe(
+    "What the timeline groups scans by (image repository, host, package, repo) and the version this scan saw",
+  ),
+  fingerprint: z.string().optional().describe(
+    "What decides a dependency-graph rebuild: the container image digest (or local image id)",
+  ),
+  graph: z.enum(["rebuilt", "reused"]).optional().describe(
+    "rebuilt: catalogued from scratch; reused: same fingerprint as the previous scan, graph taken from its VDR and only vulnerabilities re-matched",
+  ),
   root: z.object({ name: z.string(), version: z.string() }),
   distro: z.string().optional(),
   components: z.number(),
@@ -741,11 +1083,37 @@ export const SbomSummarySchema = z.object({
       installed: z.string(),
       candidate: z.string(),
     })),
+    modules: z.object({
+      loaded: z.array(z.string()),
+      disabled: z.array(z.string()),
+      builtinCount: z.number(),
+      availableCount: z.number(),
+    }),
   }).optional().describe("Facts read from an ssh:// host"),
+  triage: z.object({
+    buckets: z.record(
+      z.string(),
+      z.object({ findings: z.number(), uniqueVulns: z.number() }),
+    ).describe("Per bucket: findings (vuln x component) and unique vulns"),
+    actions: z.array(z.object({
+      bucket: z.string(),
+      action: z.string(),
+      findings: z.number(),
+      uniqueVulns: z.number(),
+      critical: z.number(),
+      high: z.number(),
+    })).describe("Suggested actions, biggest critical/high reduction first"),
+  }).optional().describe("Every finding bucketed from scan facts"),
   tools: z.record(z.string(), z.string()),
   files: z.object({
     cyclonedx: z.string().describe("SBOM: present components only, no vulns"),
     vdr: z.string().optional().describe("VDR: full graph + vulnerabilities"),
+    triage: z.string().optional().describe(
+      "Every finding with bucket, action, evidence and dependency path",
+    ),
+    snapshot: z.string().optional().describe(
+      "Compact record kept for the timeline",
+    ),
     tree: z.string(),
   }),
   scannedAt: z.string(),
@@ -802,15 +1170,27 @@ export async function scanTarget(
   raw: string,
   opts: z.infer<typeof ScanArgsSchema>,
   signal?: AbortSignal,
+  prior?: PriorLookup,
 ): Promise<
-  { target: Target; graph: Graph; summary: Omit<SbomSummary, "files"> }
+  {
+    target: Target;
+    graph: Graph;
+    summary: Omit<SbomSummary, "files">;
+    findings: Finding[];
+    snapshot?: Snapshot;
+  }
 > {
   const target = parseTarget(raw);
-  const cat = await catalog(deps, g, target, opts.platform, signal);
+  const cat = await catalog(deps, g, target, opts.platform, signal, prior);
   const graph = cat.graph;
+  if (cat.distro && !cat.reused) {
+    graph.nodes.get(graph.root)!.properties["scan:distro"] =
+      `${cat.distro.id}:${cat.distro.versionID}`;
+  }
   const tools: Record<string, string> = {};
   if (
-    target.kind === "image" || target.kind === "path" || target.kind === "repo"
+    target.kind === "image" || target.kind === "path" ||
+    target.kind === "repo" || target.kind === "container"
   ) {
     tools.syft = g.syftBinary ? "custom" : g.syftVersion;
   }
@@ -885,16 +1265,61 @@ export async function scanTarget(
       }),
     };
   }
+  const rootNow = graph.nodes.get(graph.root)!;
+  const asset = assetOf(
+    target,
+    { name: rootNow.name, version: rootNow.version },
+    { runningKernel: cat.host?.runningKernel, imageRef: cat.imageRef },
+  );
+  let findings: Finding[] = [];
+  let triageSummary: SbomSummary["triage"];
+  let snapshot: Snapshot | undefined;
+  const scannedAt = new Date().toISOString();
+  if (opts.vulns) {
+    const goIds = [...graph.nodes.values()].flatMap((n) =>
+      n.vulns.map((v) => v.id)
+    ).filter((id) => id.startsWith("GO-"));
+    findings = triage(graph, {
+      kind: target.kind,
+      targetOs: target.kind === "image" || target.kind === "host" ||
+          target.kind === "container"
+        ? "linux"
+        : undefined,
+      runningKernelRelease: cat.host
+        ? unameRelease(cat.host.runningKernel)
+        : undefined,
+      modules: cat.modules,
+      goOs: goIds.length > 0
+        ? await fetchGoOs(deps.fetcher, goIds, signal)
+        : undefined,
+    });
+    snapshot = buildSnapshot(graph, findings, {
+      target: raw,
+      scannedAt,
+      asset,
+      runningKernel: cat.host?.runningKernel,
+      kernels: cat.host?.kernels.map((k) => k.release),
+    });
+    triageSummary = {
+      buckets: snapshot.buckets,
+      actions: groupActions(findings).slice(0, 40),
+    };
+  }
   let edges = 0;
   for (const s of graph.edges.values()) edges += s.size;
   const root = graph.nodes.get(graph.root)!;
   return {
     target,
     graph,
+    findings,
+    snapshot,
     summary: {
       target: raw,
       kind: target.kind,
       root: { name: root.name, version: root.version },
+      asset,
+      fingerprint: cat.fingerprint,
+      graph: cat.reused ? "reused" : "rebuilt",
       distro: cat.distro
         ? `${cat.distro.id} ${cat.distro.versionID}`.trim()
         : undefined,
@@ -921,32 +1346,67 @@ export async function scanTarget(
         unrated: all.filter((v) => v.severitySource === "none").slice(0, 500),
       },
       host,
+      triage: triageSummary,
       tools,
-      scannedAt: new Date().toISOString(),
+      scannedAt,
     },
   };
 }
 
-/** `scan` method body with injected dependencies. */
-export async function scanImpl(
+/** Result of one target in a scan run. */
+export interface ScanResult {
+  target: string;
+  ok: boolean;
+  error?: string;
+  asset?: string;
+  version?: string;
+  graph?: "rebuilt" | "reused";
+  matches?: number;
+}
+
+/** Scan every target; never throws for one target, reports each instead. */
+export async function runScans(
   deps: Deps,
-  rawArgs: Record<string, unknown>,
+  args: z.infer<typeof ScanArgsSchema>,
   context: ExecContext,
-): Promise<{ dataHandles: Array<{ name: string }> }> {
-  const args = ScanArgsSchema.parse(rawArgs);
+): Promise<{ handles: Array<{ name: string }>; results: ScanResult[] }> {
   const g = GlobalArgsSchema.parse(context.globalArgs);
   const handles: Array<{ name: string }> = [];
-  const failures: string[] = [];
+  const results: ScanResult[] = [];
   for (const raw of args.targets) {
     try {
       const key = await targetKey(raw);
       context.logger?.info("sbom scan {target}", { target: raw });
-      const { graph, summary } = await scanTarget(
+      const prior: PriorLookup | undefined = args.reuseGraph
+        ? async () => {
+          const prev = await context.readResource?.(key).catch(() => null);
+          if (!prev || typeof prev.fingerprint !== "string") return null;
+          const raw = context.dataRepository?.getContent && context.modelType &&
+              context.modelId
+            ? await context.dataRepository.getContent(
+              context.modelType,
+              context.modelId,
+              `${key}.vdr`,
+            ).catch(() => null)
+            : null;
+          if (!raw) return { fingerprint: prev.fingerprint };
+          try {
+            return {
+              fingerprint: prev.fingerprint,
+              vdr: JSON.parse(new TextDecoder().decode(raw)),
+            };
+          } catch {
+            return { fingerprint: prev.fingerprint };
+          }
+        }
+        : undefined;
+      const { graph, summary, findings, snapshot } = await scanTarget(
         deps,
         g,
         raw,
         args,
         context.signal,
+        prior,
       );
       const meta = {
         toolVersions: summary.tools,
@@ -971,6 +1431,27 @@ export async function scanImpl(
           ),
         );
       }
+      if (args.vulns) {
+        handles.push(
+          await context.createFileWriter("triage", `${key}.triage`).writeText(
+            JSON.stringify({
+              target: raw,
+              scannedAt: summary.scannedAt,
+              buckets: BUCKETS,
+              findings,
+            }),
+          ),
+        );
+      }
+      if (snapshot) {
+        handles.push(
+          await context.writeResource(
+            "snapshot",
+            `${key}.snap`,
+            snapshot as unknown as Record<string, unknown>,
+          ),
+        );
+      }
       handles.push(
         await context.createFileWriter("tree", `${key}.tree`).writeText(
           renderTree(graph),
@@ -982,14 +1463,42 @@ export async function scanImpl(
           files: {
             cyclonedx: `${key}.cdx`,
             vdr: args.vulns ? `${key}.vdr` : undefined,
+            triage: args.vulns ? `${key}.triage` : undefined,
+            snapshot: snapshot ? `${key}.snap` : undefined,
             tree: `${key}.tree`,
           },
         }),
       );
+      results.push({
+        target: raw,
+        ok: true,
+        asset: summary.asset?.name,
+        version: summary.asset?.version,
+        graph: summary.graph,
+        matches: summary.vulns.total,
+      });
     } catch (e) {
-      failures.push(`${raw}: ${e instanceof Error ? e.message : String(e)}`);
+      results.push({
+        target: raw,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
   }
+  return { handles, results };
+}
+
+/** `scan` method body with injected dependencies. */
+export async function scanImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = ScanArgsSchema.parse(rawArgs);
+  const { handles, results } = await runScans(deps, args, context);
+  const failures = results.filter((r) => !r.ok).map((r) =>
+    `${r.target}: ${r.error}`
+  );
   if (failures.length > 0) {
     throw new Error(
       `${failures.length}/${args.targets.length} target(s) failed:\n${
@@ -998,6 +1507,217 @@ export async function scanImpl(
     );
   }
   return { dataHandles: handles };
+}
+
+const FleetArgsSchema = z.object({
+  hosts: z.array(z.string().regex(/^ssh:\/\//, "ssh://[user@]host[:port]"))
+    .min(1).describe("Hosts to cover, ssh://[user@]host[:port]"),
+  containers: z.boolean().default(true).describe(
+    "Scan every running Docker container on each host",
+  ),
+  packages: z.enum(["auto", "never"]).default("auto").describe(
+    "auto: scan the host's OS packages when it has dpkg",
+  ),
+  exclude: z.array(z.string()).default([]).describe(
+    "Container names to skip",
+  ),
+  vulns: z.boolean().default(true),
+  gapFill: z.boolean().default(true),
+  reuseGraph: z.boolean().default(true).describe(
+    "Rebuild a dependency graph only when its fingerprint (image digest) changed",
+  ),
+  maxLookups: z.number().int().min(0).default(5000),
+});
+
+/** Parse the fleet discovery probe: whether dpkg exists, running containers. */
+export function parseFleetProbe(
+  out: string,
+): { dpkg: boolean; containers: string[] } {
+  const lines = out.split("\n").map((l) => l.trim());
+  return {
+    dpkg: lines.includes("DPKG=1"),
+    containers: lines.filter((l) => l.startsWith("C="))
+      .map((l) => l.slice(2))
+      .filter((n) => /^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(n))
+      .sort(),
+  };
+}
+
+/**
+ * `fleet` method body: discover each host's scan targets (its OS packages
+ * when it has dpkg, every running container) and scan them in one run.
+ * Unchanged images reuse their dependency graph; changed ones are rebuilt.
+ * Records a `fleet` summary; fails when any discovery or scan failed.
+ */
+export async function fleetImpl(
+  deps: Deps,
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = FleetArgsSchema.parse(rawArgs);
+  const g = GlobalArgsSchema.parse(context.globalArgs);
+  const hosts: Array<{
+    host: string;
+    ok: boolean;
+    error?: string;
+    targets: string[];
+  }> = [];
+  const targets: string[] = [];
+  for (const h of args.hosts) {
+    const u = new URL(h);
+    const base = `${u.username ? `${u.username}@` : ""}${u.hostname}${
+      u.port ? `:${u.port}` : ""
+    }`;
+    try {
+      const probe = parseFleetProbe(
+        await must(deps, "ssh", [
+          ...sshArgs(g, {
+            host: u.hostname,
+            user: u.username || undefined,
+            port: u.port ? Number(u.port) : undefined,
+          }),
+          "(command -v dpkg-query >/dev/null 2>&1 && echo DPKG=1); " +
+          "(command -v docker >/dev/null 2>&1 && docker ps --format 'C={{.Names}}'); true",
+        ], { signal: context.signal }),
+      );
+      const mine: string[] = [];
+      if (args.packages === "auto" && probe.dpkg) mine.push(`ssh://${base}`);
+      if (args.containers) {
+        for (const c of probe.containers) {
+          if (!args.exclude.includes(c)) {
+            mine.push(`container+ssh://${base}/${c}`);
+          }
+        }
+      }
+      hosts.push({ host: h, ok: true, targets: mine });
+      targets.push(...mine);
+    } catch (e) {
+      hosts.push({
+        host: h,
+        ok: false,
+        error: e instanceof Error ? e.message : String(e),
+        targets: [],
+      });
+    }
+  }
+  const { handles, results } = targets.length > 0
+    ? await runScans(deps, {
+      targets,
+      vulns: args.vulns,
+      gapFill: args.gapFill,
+      reuseGraph: args.reuseGraph,
+      maxLookups: args.maxLookups,
+    }, context)
+    : { handles: [] as Array<{ name: string }>, results: [] as ScanResult[] };
+  const failed = results.filter((r) => !r.ok);
+  handles.push(
+    await context.writeResource("fleet", "fleet", {
+      hosts,
+      results,
+      counts: {
+        targets: results.length,
+        rebuilt: results.filter((r) => r.graph === "rebuilt").length,
+        reused: results.filter((r) => r.graph === "reused").length,
+        failed: failed.length,
+        hostsFailed: hosts.filter((h) => !h.ok).length,
+      },
+      timestamp: new Date().toISOString(),
+    }),
+  );
+  const problems = [
+    ...hosts.filter((h) => !h.ok).map((h) => `${h.host}: ${h.error}`),
+    ...failed.map((r) => `${r.target}: ${r.error}`),
+  ];
+  if (problems.length > 0) {
+    throw new Error(
+      `fleet: ${problems.length} problem(s):\n${problems.join("\n")}`,
+    );
+  }
+  return { dataHandles: handles };
+}
+
+const DiffArgsSchema = z.object({
+  target: z.string().min(1).describe(
+    "The target exactly as it was scanned (e.g. ssh://root@host, nginx:1.27)",
+  ),
+  fromVersion: z.number().int().min(0).nullish().describe(
+    "Snapshot version to compare from (0/null: the one before toVersion)",
+  ),
+  toVersion: z.number().int().min(0).nullish().describe(
+    "Snapshot version to compare to (0/null: the latest)",
+  ),
+});
+
+const DIFF_LIST_CAP = 2000;
+
+/** `diff` method body: compare two snapshot versions of one target. */
+export async function diffImpl(
+  rawArgs: Record<string, unknown>,
+  context: ExecContext,
+): Promise<{ dataHandles: Array<{ name: string }> }> {
+  const args = DiffArgsSchema.parse(rawArgs);
+  const key = await targetKey(args.target);
+  const name = `${key}.snap`;
+  if (
+    !context.readResource || !context.dataRepository || !context.modelType ||
+    !context.modelId
+  ) {
+    throw new Error("diff needs readResource and dataRepository in context");
+  }
+  const latest = await context.dataRepository.findByName(
+    context.modelType,
+    context.modelId,
+    name,
+  );
+  if (!latest) {
+    throw new Error(`no snapshot for ${args.target}: run scan first`);
+  }
+  const to = args.toVersion || latest.version;
+  const toSnap = await context.readResource(name, to);
+  if (!toSnap) {
+    throw new Error(`snapshot version ${to} of ${args.target} not found`);
+  }
+  let from = args.fromVersion || undefined;
+  let fromSnap: Record<string, unknown> | null = null;
+  if (from !== undefined) {
+    fromSnap = await context.readResource(name, from);
+  } else {
+    for (let v = to - 1; v >= 1 && !fromSnap; v--) {
+      fromSnap = await context.readResource(name, v);
+      from = v;
+    }
+  }
+  if (!fromSnap || from === undefined) {
+    throw new Error(
+      `no earlier snapshot of ${args.target} to compare with version ${to}`,
+    );
+  }
+  const d = diffSnapshots(
+    fromSnap as unknown as Snapshot,
+    toSnap as unknown as Snapshot,
+  );
+  const cap = <T>(xs: T[]) => xs.slice(0, DIFF_LIST_CAP);
+  const h = await context.writeResource("diff", `${key}.diff`, {
+    target: args.target,
+    fromVersion: from,
+    toVersion: to,
+    from: d.from,
+    to: d.to,
+    counts: {
+      componentsAdded: d.componentsAdded.length,
+      componentsRemoved: d.componentsRemoved.length,
+      vulnsNew: d.vulnsNew.length,
+      vulnsGone: d.vulnsGone.length,
+      bucketMoves: d.bucketMoves.length,
+    },
+    componentsAdded: cap(d.componentsAdded),
+    componentsRemoved: cap(d.componentsRemoved),
+    vulnsNew: cap(d.vulnsNew),
+    vulnsGone: cap(d.vulnsGone),
+    bucketMoves: cap(d.bucketMoves),
+    hostChanges: d.hostChanges,
+  });
+  return { dataHandles: [h] };
 }
 
 /** `tools` method body with injected dependencies. */
@@ -1039,10 +1759,75 @@ export async function toolsImpl(
 // Model
 // ---------------------------------------------------------------------------
 
+/** Compact per-scan record kept for the timeline. */
+export const SnapshotSchema = z.object({
+  target: z.string(),
+  scannedAt: z.string(),
+  asset: z.object({
+    name: z.string(),
+    version: z.string(),
+    observed: z.enum(["running", "artifact"]),
+  }).optional(),
+  components: z.array(z.string()).describe("purls present in the target"),
+  findings: z.array(
+    z.tuple([z.string(), z.string(), z.string(), z.array(z.number())]),
+  ).describe("[vuln id, severity, bucket, component indexes]"),
+  buckets: z.record(
+    z.string(),
+    z.object({ findings: z.number(), uniqueVulns: z.number() }),
+  ),
+  bySeverity: z.record(z.string(), z.number()),
+  host: z.object({
+    runningKernel: z.string(),
+    kernels: z.array(z.string()),
+  }).optional(),
+});
+
+const VulnRef = z.object({
+  id: z.string(),
+  severity: z.string(),
+  bucket: z.string(),
+});
+
+/** What changed between two snapshots of one target. */
+export const DiffSchema = z.object({
+  target: z.string(),
+  fromVersion: z.number(),
+  toVersion: z.number(),
+  from: z.string(),
+  to: z.string(),
+  counts: z.object({
+    componentsAdded: z.number(),
+    componentsRemoved: z.number(),
+    vulnsNew: z.number(),
+    vulnsGone: z.number(),
+    bucketMoves: z.number(),
+  }),
+  componentsAdded: z.array(z.string()),
+  componentsRemoved: z.array(z.string()),
+  vulnsNew: z.array(VulnRef),
+  vulnsGone: z.array(VulnRef),
+  bucketMoves: z.array(z.object({
+    id: z.string(),
+    severity: z.string(),
+    from: z.string(),
+    to: z.string(),
+  })),
+  hostChanges: z.array(z.string()),
+});
+
 /** The `@magistr/sbom` model definition. */
 export const model = {
   type: "@magistr/sbom",
-  version: "2026.12.11.1",
+  version: "2026.12.11.2",
+  upgrades: [
+    {
+      toVersion: "2026.12.11.2",
+      description:
+        "Adds triage (buckets, actions, evidence), host kernel-module facts, the timeline snapshot and the diff method; existing sbom records stay valid (new fields are optional)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   resources: {
     sbom: {
@@ -1050,6 +1835,50 @@ export const model = {
       schema: SbomSummarySchema,
       lifetime: "infinite",
       garbageCollection: 20,
+    },
+    snapshot: {
+      description:
+        "Compact per-scan record (components, findings with bucket, host facts) kept for the timeline",
+      schema: SnapshotSchema,
+      lifetime: "infinite",
+      garbageCollection: 3650,
+    },
+    fleet: {
+      description:
+        "Latest fleet run: discovered targets per host and each scan result (rebuilt, reused, failed)",
+      schema: z.object({
+        hosts: z.array(z.object({
+          host: z.string(),
+          ok: z.boolean(),
+          error: z.string().optional(),
+          targets: z.array(z.string()),
+        })),
+        results: z.array(z.object({
+          target: z.string(),
+          ok: z.boolean(),
+          error: z.string().optional(),
+          asset: z.string().optional(),
+          version: z.string().optional(),
+          graph: z.enum(["rebuilt", "reused"]).optional(),
+          matches: z.number().optional(),
+        })),
+        counts: z.object({
+          targets: z.number(),
+          rebuilt: z.number(),
+          reused: z.number(),
+          failed: z.number(),
+          hostsFailed: z.number(),
+        }),
+        timestamp: z.string(),
+      }),
+      lifetime: "infinite",
+      garbageCollection: 400,
+    },
+    diff: {
+      description: "What changed between two snapshots of one target",
+      schema: DiffSchema,
+      lifetime: "infinite",
+      garbageCollection: 50,
     },
     tools: {
       description: "syft / grype binaries and grype database status",
@@ -1083,6 +1912,13 @@ export const model = {
       lifetime: "infinite",
       garbageCollection: 20,
     },
+    triage: {
+      description:
+        "Every finding (vuln x component) with its bucket, suggested action, evidence and the direct dependency it comes through",
+      contentType: "application/json",
+      lifetime: "infinite",
+      garbageCollection: 20,
+    },
     tree: {
       description: "Indented dependency tree with vulnerability counts",
       contentType: "text/plain",
@@ -1093,10 +1929,24 @@ export const model = {
   methods: {
     scan: {
       description:
-        "SBOM + vulnerability scan (SCA): recursive dependency graph of images, paths, git repos, packages (purl) or ssh:// Debian hosts; writes a clean SBOM, a VDR and a tree",
+        "SBOM + vulnerability scan (SCA) with triage: recursive dependency graph of images, paths, git repos, packages (purl) or ssh:// Debian hosts; writes a clean SBOM, a VDR, the triage, a timeline snapshot and a tree",
       arguments: ScanArgsSchema,
       execute: (args: Record<string, unknown>, context: ExecContext) =>
         scanImpl(defaultDeps, args, context),
+    },
+    fleet: {
+      description:
+        "Scan all software on hosts: OS packages (dpkg) and every running container; rebuild a dependency graph only when its image digest changed, otherwise re-match vulnerabilities on the stored graph",
+      arguments: FleetArgsSchema,
+      execute: (args: Record<string, unknown>, context: ExecContext) =>
+        fleetImpl(defaultDeps, args, context),
+    },
+    diff: {
+      description:
+        "Compare two timeline snapshots of one target: components added/removed, vulns new/gone, bucket moves, host changes",
+      arguments: DiffArgsSchema,
+      execute: (args: Record<string, unknown>, context: ExecContext) =>
+        diffImpl(args, context),
     },
     tools: {
       description:

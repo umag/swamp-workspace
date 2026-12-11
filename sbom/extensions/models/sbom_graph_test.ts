@@ -5,6 +5,7 @@ import {
   attachGrype,
   attachOrphans,
   type Fetcher,
+  fromCycloneDx,
   gapFill,
   goEscape,
   ingestDpkg,
@@ -568,4 +569,61 @@ Deno.test("kernelReleaseOf: by name, by version for kernel-source tools, never f
   );
   assertEquals(kernelReleaseOf("bash", "5.2", "bash"), undefined);
   assertEquals(unameRelease("7.0.0-48-generic"), "7.0.0-48");
+});
+
+Deno.test("fromCycloneDx round-trips a graph: every CPE, edges, present flags, properties", () => {
+  const g = newGraph(root());
+  ingestSyft(g, {
+    artifacts: [
+      {
+        id: "1",
+        name: "ssl_client",
+        version: "1.38.0-r9",
+        type: "apk",
+        purl: "pkg:apk/alpine/ssl_client@1.38.0-r9",
+        cpes: [
+          { cpe: "cpe:2.3:a:ssl-client:ssl-client:1.38.0-r9:*:*:*:*:*:*:*" },
+          { cpe: "cpe:2.3:a:busybox:busybox:1.38.0-r9:*:*:*:*:*:*:*" },
+          { cpe: "cpe:2.3:a:ssl_client:ssl_client:1.38.0-r9:*:*:*:*:*:*:*" },
+        ],
+        metadata: { originPackage: "busybox" },
+      },
+      {
+        id: "2",
+        name: "musl",
+        version: "1.2.6",
+        type: "apk",
+        purl: "pkg:apk/alpine/musl@1.2.6",
+      },
+    ],
+    artifactRelationships: [{ parent: "2", child: "1", type: "dependency-of" }],
+  });
+  addNode(g, {
+    ...g.nodes.get("pkg:apk/alpine/musl@1.2.6")!,
+    ref: "pkg:npm/x@1",
+    name: "x",
+    purl: "pkg:npm/x@1",
+    ecosystem: "npm",
+    present: false,
+  });
+  attachOrphans(g);
+  const back = fromCycloneDx(
+    toCycloneDx(g, { toolVersions: {}, timestamp: "t" }),
+  );
+  const ssl = back.nodes.get("pkg:apk/alpine/ssl_client@1.38.0-r9")!;
+  assertEquals(ssl.cpes?.length, 3);
+  assertEquals(ssl.properties["apk:origin"], "busybox");
+  assertEquals(ssl.ecosystem, "apk");
+  assertEquals([...back.edges.get(ssl.ref)!], ["pkg:apk/alpine/musl@1.2.6"]);
+  assertEquals(back.nodes.get("pkg:npm/x@1")!.present, false);
+  assertEquals(back.nodes.size, g.nodes.size);
+  // a second round trip is stable
+  const again = toCycloneDx(back, { toolVersions: {}, timestamp: "t" });
+  assertEquals(
+    JSON.stringify((again.components as unknown[]).length),
+    JSON.stringify(
+      (toCycloneDx(g, { toolVersions: {}, timestamp: "t" })
+        .components as unknown[]).length,
+    ),
+  );
 });
