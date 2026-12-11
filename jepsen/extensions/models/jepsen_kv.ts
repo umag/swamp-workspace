@@ -123,7 +123,14 @@ function writer(): string {
 /** Swamp behavior definition. */
 export const model = {
   type: "@magistr/jepsen/kv",
-  version: "2026.12.10.1",
+  version: "2026.12.11.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.11.1",
+      description: "First published release; no schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: z.object({}),
   resources: {
     list: {
