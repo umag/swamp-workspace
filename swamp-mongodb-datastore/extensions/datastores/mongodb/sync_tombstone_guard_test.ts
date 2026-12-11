@@ -10,7 +10,7 @@
 //   3. a push whose tombstone pass would exceed `maxPushTombstones` skips the
 //      whole pass rather than mass-deleting the namespace.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { Binary } from "npm:mongodb@6.17.0";
+import { Binary } from "npm:mongodb@7.10.0";
 import { ConfigSchema } from "./config.ts";
 import { getSidecar } from "./sidecar.ts";
 import {

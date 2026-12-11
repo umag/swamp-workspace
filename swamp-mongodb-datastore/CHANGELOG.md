@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026.12.11.1
+
+### Security
+
+- The mongodb driver goes from 6.17.0 to 7.10.0. Advisories published
+  2026-12-08..10 flag 6.17.0: GHSA-qmhq-mh7j-xr7c (critical: SRV record
+  validation can redirect database traffic outside the expected domain, fixed in
+  7.8.0), GHSA-77w5-j825-v4qm (high: after a timeout, a connection can return
+  another operation's reply, fixed in 6.22.0 and 7.8.0) and GHSA-c5cf-gf4q-92vj
+  (medium: OIDC ENVIRONMENT bypasses ALLOWED_HOSTS, fixed in 7.9.0). The
+  datastore uses none of the APIs that driver 7 removed or changed (cursor
+  `stream()` transforms, collection `drop()`, the default `getMore` batch size,
+  AWS URI options, MONGODB-CR), and bson 7 keeps `Binary.buffer`.
+
 ## 2026.11.24.1
 
 ### Fixed

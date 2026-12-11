@@ -431,7 +431,7 @@ export function fakeClientFactory(client = new FakeClient()) {
     client,
     getClient: (repoDir: string) =>
       Promise.resolve({
-        client: client as unknown as import("npm:mongodb@6.17.0").MongoClient,
+        client: client as unknown as import("npm:mongodb@7.10.0").MongoClient,
         repoDir,
       }),
   };

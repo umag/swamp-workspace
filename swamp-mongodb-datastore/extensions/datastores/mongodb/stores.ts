@@ -6,7 +6,7 @@
 // extensions/models/ (packaging: each entry point ships only its own import
 // graph).
 
-import type { Binary } from "npm:mongodb@6.17.0";
+import type { Binary } from "npm:mongodb@7.10.0";
 
 export interface Cursor<T> extends AsyncIterable<T> {
   toArray(): Promise<T[]>;
