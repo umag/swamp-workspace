@@ -4,7 +4,7 @@
 // Uses a throwaway tenant so it can never touch a real namespace, and drops
 // its collections afterwards.
 import { assert, assertEquals } from "jsr:@std/assert@1";
-import { MongoClient } from "npm:mongodb@6.17.0";
+import { MongoClient } from "npm:mongodb@7.10.0";
 import { createControlPlaneStore } from "./control_plane.ts";
 import { createJournal } from "../../models/journal.ts";
 import { foldNamespacePrefix } from "../../models/sweeps.ts";

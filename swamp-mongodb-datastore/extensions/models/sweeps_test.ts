@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import type { Collection } from "npm:mongodb@6.17.0";
+import type { Collection } from "npm:mongodb@7.10.0";
 import {
   type BlobDocLike,
   chunkParentHash,

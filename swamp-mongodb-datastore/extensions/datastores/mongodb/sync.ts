@@ -1,4 +1,4 @@
-import { type AnyBulkWriteOperation, Binary } from "npm:mongodb@6.17.0";
+import { type AnyBulkWriteOperation, Binary } from "npm:mongodb@7.10.0";
 import type { ClientHandle } from "./client.ts";
 import {
   blobsCollectionName,

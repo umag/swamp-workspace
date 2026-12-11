@@ -1,4 +1,4 @@
-import { MongoClient } from "npm:mongodb@6.17.0";
+import { MongoClient } from "npm:mongodb@7.10.0";
 import { loadDotEnv, type MongoDatastoreConfig } from "./config.ts";
 
 export interface ClientHandle {

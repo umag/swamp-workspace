@@ -1,5 +1,5 @@
 import { z } from "npm:zod@4";
-import { MongoClient } from "npm:mongodb@6.17.0";
+import { MongoClient } from "npm:mongodb@7.10.0";
 import {
   type BlobDocLike,
   type ClientStamp,
@@ -231,7 +231,7 @@ async function collStats(
  */
 export const model = {
   type: "@magistr/mongodb-datastore/maintenance",
-  version: "2026.11.24.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       fromVersion: "2026.08.19.1",
@@ -324,6 +324,12 @@ export const model = {
       toVersion: "2026.11.24.1",
       description:
         "Version bump — the datastore's push tombstone guards (walked tiers only, control-plane exempt, maxPushTombstones cap); no model schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description:
+        "Version bump — mongodb driver 6.17.0 -> 7.10.0 (GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm, GHSA-c5cf-gf4q-92vj); no model schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

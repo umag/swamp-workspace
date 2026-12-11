@@ -29,7 +29,7 @@
 // The sweep is deliberately not wired into pushChanged: it is a maintenance
 // operation, not a hot-path one.
 
-import type { Collection } from "npm:mongodb@6.17.0";
+import type { Collection } from "npm:mongodb@7.10.0";
 
 /** A `_blobs` document, narrowed to the fields the sweep reads. */
 export interface BlobDocLike {

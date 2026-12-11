@@ -11,7 +11,7 @@
 // else; that single primitive is what gives serve HA its cron de-dup and
 // reconcile claims.
 
-import { Binary } from "npm:mongodb@6.17.0";
+import { Binary } from "npm:mongodb@7.10.0";
 import type { ControlDoc, ControlStore } from "./stores.ts";
 
 const ERR_DUP_KEY = 11000;
