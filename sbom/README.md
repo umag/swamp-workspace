@@ -81,6 +81,42 @@ swamp data query 'behavior("sbom") && specName == "sbom"' \
   --select 'attributes.vulns.bySeverity'
 ```
 
+## Triage
+
+Every finding (one vulnerability on one component) goes into exactly one bucket.
+Each decision is based only on facts from the scan, and records them in
+`evidence`:
+
+| Bucket           | When                                                                                                                                                      |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `not-applicable` | the component is only declared, not in the target; the Debian source package is already at the fix; or a Go advisory affects only other operating systems |
+| `remove`         | a kernel release that is not running, or a package no configured repository offers                                                                        |
+| `fix-now`        | a fixed version exists and is available: the apt candidate reaches the fix (hosts), or a fix is published (images, directories, packages)                 |
+| `mitigated`      | the kernel subsystem the advisory names is a module that is disabled                                                                                      |
+| `mitigate`       | no fix, but that subsystem is a loadable module that can be disabled                                                                                      |
+| `wait`           | no fix upstream, the fix is not in your repositories yet, or the code is built into the kernel                                                            |
+
+A kernel CVE is linked to a module only when the advisory's subsystem prefix
+(`... resolved: ksmbd: ...`) exactly matches a module name. No alias table is
+used.
+
+`triage.actions` in the summary groups findings by suggested action, ranked by
+critical, then high, then unique vulnerabilities cleared. `<key>.triage` holds
+every finding with its bucket, action, evidence and the direct dependency it
+comes through.
+
+## Timeline
+
+Each scan also writes `<key>.snap`, a compact snapshot kept for 3650 versions:
+the components present, each vulnerability with its bucket, and the host's
+kernels. `diff` compares two snapshots. By default it compares the latest with
+the one before it:
+
+```bash
+swamp workflow run sbom-diff --input target=ssh://root@host
+swamp workflow run sbom-diff --input target=nginx:1.27 --input fromVersion=3 --input toVersion=9
+```
+
 ## Tools and caches
 
 `tools` (and the first `scan`) downloads the pinned syft and grype releases from

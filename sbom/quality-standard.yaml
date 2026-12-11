@@ -13,6 +13,7 @@ tests:
     state: present
     files:
       - extensions/models/sbom_graph_test.ts
+      - extensions/models/sbom_triage_test.ts
   methods:
     state: present
     files:

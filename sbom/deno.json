@@ -1,6 +1,6 @@
 {
   "tasks": {
-    "check": "deno check extensions/models/sbom.ts extensions/models/sbom_graph.ts extensions/models/sbom_graph_test.ts extensions/models/sbom_methods_test.ts extensions/models/sbom_adversarial_test.ts extensions/models/sbom_coverage_test.ts extensions/models/sbom_property_test.ts",
+    "check": "deno check extensions/models/sbom.ts extensions/models/sbom_graph.ts extensions/models/sbom_triage.ts extensions/models/sbom_triage_test.ts extensions/models/sbom_graph_test.ts extensions/models/sbom_methods_test.ts extensions/models/sbom_adversarial_test.ts extensions/models/sbom_coverage_test.ts extensions/models/sbom_property_test.ts",
     "test": "deno test --allow-env --allow-read --allow-write extensions/models/",
     "test:soak": "FC_NUM_RUNS=10000 deno test --allow-env --allow-read --allow-write extensions/models/sbom_property_test.ts",
     "fmt": "deno fmt",

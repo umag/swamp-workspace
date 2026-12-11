@@ -276,8 +276,8 @@ Deno.test("scan reports every failed target after writing the good ones", async 
   assert(String(err).includes("Permission denied"));
 });
 
-Deno.test("model declares scan and tools", () => {
-  assertEquals(Object.keys(model.methods).sort(), ["scan", "tools"]);
+Deno.test("model declares scan, diff and tools", () => {
+  assertEquals(Object.keys(model.methods).sort(), ["diff", "scan", "tools"]);
   assert(
     model.methods.scan.arguments.safeParse({ targets: [] }).success === false,
   );

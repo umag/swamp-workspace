@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@magistr/sbom"
-version: "2026.12.11.1"
+version: "2026.12.11.2"
 license: MIT
 description: |
   SBOM + vulnerability scan (SCA): a full, recursive software bill of
