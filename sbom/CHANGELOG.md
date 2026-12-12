@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.12.12.2
+
+### Fixed
+
+- Containers built on Ubuntu showed "22.04" as their version: the OCI version
+  label came from the base image. The version now comes from the
+  `<NAME>_VERSION` env first, then a vendor label named after the image
+  (`com.clickhouse.build.version`), and the OCI label only when the base image
+  did not set it.
+
 ## 2026.12.12.1
 
 ### Added
