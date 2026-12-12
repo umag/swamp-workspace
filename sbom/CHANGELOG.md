@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026.12.12.1
+
+### Added
+
+- Container scans record `placement`: host, group (compose project from the
+  `com.docker.compose.*` labels, Unraid template, or standalone), service and
+  container.
+- SBOM Explorer: the target picker is a drop-down tree, host → group → service →
+  container → software. A host, project or service shows totals over the latest
+  scans of everything under it; a software node opens its container with the
+  findings map narrowed to it.
+
+### Fixed
+
+- A container on a floating tag (`mongo:7`, `latest`) showed the tag as its
+  version, so upgrades were invisible. The version now comes from the image's
+  OCI version label, then its `<NAME>_VERSION` env, else the tag with the short
+  digest.
+- A container running the Docker Hub image `registry:2.8.2` was named "2.8.2":
+  the `registry:` scheme is stripped only from scan targets now, not from the
+  image reference docker reports.
+
 ## 2026.12.11.2
 
 ### Added

@@ -541,3 +541,112 @@ Deno.test("fleet: a changed digest rebuilds; a local image streams through docke
   const s = resources[`sbom/${await targetKey("container+ssh://h/local")}`];
   assertEquals([s.graph, s.fingerprint], ["rebuilt", "sha256:imgid"]);
 });
+
+Deno.test("containers: docker's own image ref keeps a registry: name", async () => {
+  const { imageRepository, imageVersion, parseContainerInspect } = await import(
+    "./sbom.ts"
+  );
+  // Unraid's DockerRegistry runs the Docker Hub image "registry:2.8.2".
+  assertEquals(imageRepository("registry:2.8.2", false), "registry");
+  assertEquals(imageVersion("registry:2.8.2", false), "2.8.2");
+  assertEquals(imageRepository("registry:2.8.2"), "2.8.2");
+  const info = parseContainerInspect(
+    'registry:2.8.2\nsha256:i\n["registry@sha256:d"]\n{"a":"b"}\nnull\n["X=1"]\n',
+  );
+  assertEquals(info.labels, { a: "b" });
+  assertEquals(info.imageLabels, {});
+  assertEquals(info.env, ["X=1"]);
+  // Older output (three lines) still parses.
+  assertEquals(parseContainerInspect("a:1\nsha256:i\n[]\n").labels, {});
+});
+
+Deno.test("containers: placement from compose and Unraid labels", async () => {
+  const { containerPlacement } = await import("./sbom.ts");
+  assertEquals(
+    containerPlacement("h", "immich_server", {
+      "com.docker.compose.project": "immich",
+      "com.docker.compose.service": "immich-server",
+    }),
+    {
+      host: "h",
+      group: "immich",
+      groupKind: "compose",
+      service: "immich-server",
+      container: "immich_server",
+    },
+  );
+  assertEquals(
+    containerPlacement("h", "MongoDB", {
+      "net.unraid.docker.managed": "dockerman",
+    }).groupKind,
+    "unraid",
+  );
+  assertEquals(containerPlacement("h", "x", {}).group, "standalone");
+});
+
+Deno.test("containers: a floating tag resolves to the version inside the image", async () => {
+  const { containerVersion } = await import("./sbom.ts");
+  assertEquals(
+    containerVersion("traefik:v3.7.22", "sha256:a", {}, []),
+    "v3.7.22",
+  );
+  assertEquals(
+    containerVersion("mongo:7", "sha256:abcdef1234567", {}, [
+      "PATH=/bin",
+      "MONGO_VERSION=7.0.28",
+    ]),
+    "7.0.28",
+  );
+  assertEquals(
+    containerVersion("postgres:15", "sha256:a", {}, ["PG_VERSION=15.15-1"]),
+    "15.15-1",
+  );
+  assertEquals(
+    containerVersion("ghcr.io/x/app:latest", "sha256:a", {
+      "org.opencontainers.image.version": "1.4.0",
+    }, []),
+    "1.4.0",
+  );
+  assertEquals(
+    containerVersion("x/app:latest", "sha256:abcdef1234567890", {}, []),
+    "latest@abcdef123456",
+  );
+});
+
+Deno.test("containers: scan records placement and the resolved version", async () => {
+  const run: CommandRunner = (cmd) => {
+    if (cmd === "ssh") {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: 'mongo:7\nsha256:img\n["mongo@sha256:aaa"]\n' +
+          '{"net.unraid.docker.managed":"dockerman"}\n{}\n["MONGO_VERSION=7.0.28"]\n',
+      });
+    }
+    return Promise.resolve({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({ artifacts: [], source: { version: "" } }),
+    });
+  };
+  const { ctx, resources } = fakeContext();
+  const target = "container+ssh://root@10.0.0.2/MongoDB";
+  await scanImpl(
+    { run, fetcher: noFetch, download: () => Promise.resolve() },
+    { targets: [target], vulns: false },
+    ctx,
+  );
+  const s = resources[`sbom/${await targetKey(target)}`];
+  assertEquals(s.asset, {
+    name: "mongo",
+    version: "7.0.28",
+    observed: "running",
+  });
+  assertEquals(s.placement, {
+    host: "10.0.0.2",
+    group: "Unraid templates",
+    groupKind: "unraid",
+    service: "MongoDB",
+    container: "MongoDB",
+  });
+});

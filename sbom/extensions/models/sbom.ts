@@ -355,11 +355,15 @@ export interface Asset {
  * `docker.io/` removed. `traefik:v3.6` → `traefik`, `ghcr.io/o/a@sha256:…` →
  * `ghcr.io/o/a`.
  */
-export function imageRepository(ref: string): string {
-  let r = ref.replace(
-    /^(registry|docker|podman|oci-archive|docker-archive):/,
-    "",
-  );
+/**
+ * Repository of an image reference. `schemes` strips a syft source scheme
+ * (`registry:`, `docker:` …); turn it off for a reference docker itself
+ * reports, where `registry:2.8.2` is the Docker Hub image "registry".
+ */
+export function imageRepository(ref: string, schemes = true): string {
+  let r = schemes
+    ? ref.replace(/^(registry|docker|podman|oci-archive|docker-archive):/, "")
+    : ref;
   r = r.split("@")[0];
   const slash = r.lastIndexOf("/");
   const colon = r.lastIndexOf(":");
@@ -369,8 +373,8 @@ export function imageRepository(ref: string): string {
 }
 
 /** Tag of an image reference, else a short digest, else "". */
-export function imageVersion(ref: string): string {
-  const r = ref.replace(/^(registry|docker|podman):/, "");
+export function imageVersion(ref: string, schemes = true): string {
+  const r = schemes ? ref.replace(/^(registry|docker|podman):/, "") : ref;
   const [name, digest] = r.split("@");
   const slash = name.lastIndexOf("/");
   const colon = name.lastIndexOf(":");
@@ -382,7 +386,7 @@ export function imageVersion(ref: string): string {
 export function assetOf(
   t: Target,
   root: { name: string; version: string },
-  extra: { runningKernel?: string; imageRef?: string } = {},
+  extra: { runningKernel?: string; imageRef?: string; version?: string } = {},
 ): Asset {
   switch (t.kind) {
     case "image":
@@ -394,8 +398,8 @@ export function assetOf(
     case "container": {
       const ref = extra.imageRef ?? "";
       return {
-        name: imageRepository(ref) || t.container,
-        version: root.version || imageVersion(ref),
+        name: imageRepository(ref, false) || t.container,
+        version: extra.version || root.version || imageVersion(ref, false),
         observed: "running",
       };
     }
@@ -557,6 +561,10 @@ interface Catalog {
   fingerprint?: string;
   /** The graph came from the previous scan (fingerprint unchanged). */
   reused?: boolean;
+  /** Where a scanned container runs (container targets only). */
+  placement?: Placement;
+  /** Software version a scanned container runs (see containerVersion). */
+  version?: string;
 }
 
 async function syftCatalog(
@@ -868,15 +876,115 @@ export function parseContainerInspect(out: string): {
   imageRef: string;
   imageId: string;
   repoDigests: string[];
+  labels: Record<string, string>;
+  imageLabels: Record<string, string>;
+  env: string[];
 } {
-  const [imageRef = "", imageId = "", digests = "[]"] = out.trim().split("\n");
+  const [
+    imageRef = "",
+    imageId = "",
+    digests = "[]",
+    labelLine = "{}",
+    imageLabelLine = "{}",
+    envLine = "[]",
+  ] = out.trim().split("\n");
+  const json = <T>(line: string, empty: T): T => {
+    try {
+      return (JSON.parse(line) ?? empty) as T;
+    } catch {
+      return empty;
+    }
+  };
   let repoDigests: string[] = [];
   try {
     repoDigests = JSON.parse(digests) as string[];
   } catch {
     repoDigests = [];
   }
-  return { imageRef: imageRef.trim(), imageId: imageId.trim(), repoDigests };
+  return {
+    imageRef: imageRef.trim(),
+    imageId: imageId.trim(),
+    repoDigests,
+    labels: json<Record<string, string>>(labelLine, {}),
+    imageLabels: json<Record<string, string>>(imageLabelLine, {}),
+    env: json<string[]>(envLine, []),
+  };
+}
+
+/**
+ * The software version a container image carries. A precise tag
+ * (`v3.7.22`) is used as is. A floating tag (`7`, `latest`, `release`)
+ * says nothing about what runs, so read the image's OCI version label, then
+ * its `<NAME>_VERSION` env (`MONGO_VERSION` for mongo), else keep the tag
+ * with the short digest so that a new image still shows as a change.
+ */
+export function containerVersion(
+  imageRef: string,
+  fingerprint: string,
+  imageLabels: Record<string, string>,
+  env: string[],
+): string {
+  const tag = imageVersion(imageRef, false);
+  if (/^v?\d+\.\d+\.\d+/.test(tag)) return tag;
+  const oci = imageLabels["org.opencontainers.image.version"]?.trim();
+  if (oci && /\d/.test(oci)) return oci;
+  const base = imageRepository(imageRef, false).split("/").pop()!
+    .toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  for (
+    const name of [`${base}_VERSION`, base === "POSTGRES" ? "PG_VERSION" : ""]
+  ) {
+    const e = name && env.find((v) => v.startsWith(`${name}=`));
+    if (e) return e.slice(name.length + 1);
+  }
+  const short = fingerprint.replace(/^sha256:/, "").slice(0, 12);
+  return [tag, short].filter(Boolean).join("@");
+}
+
+/**
+ * Where a scanned thing runs: host → group (compose project, Unraid
+ * template, standalone) → service → container. The explorer builds its
+ * tree from this.
+ */
+export interface Placement {
+  host: string;
+  group?: string;
+  groupKind?: "compose" | "unraid" | "standalone";
+  service?: string;
+  container?: string;
+}
+
+/** Placement of a container from its docker labels. */
+export function containerPlacement(
+  host: string,
+  container: string,
+  labels: Record<string, string>,
+): Placement {
+  const project = labels["com.docker.compose.project"];
+  if (project) {
+    return {
+      host,
+      group: project,
+      groupKind: "compose",
+      service: labels["com.docker.compose.service"] || container,
+      container,
+    };
+  }
+  if (labels["net.unraid.docker.managed"]) {
+    return {
+      host,
+      group: "Unraid templates",
+      groupKind: "unraid",
+      service: container,
+      container,
+    };
+  }
+  return {
+    host,
+    group: "standalone",
+    groupKind: "standalone",
+    service: container,
+    container,
+  };
 }
 
 /** What the previous scan of a target left: its fingerprint and VDR. */
@@ -926,26 +1034,44 @@ async function containerCatalog(
       ...sshArgs(g, t),
       `img=$(docker inspect -f '{{.Image}}' ${t.container}) && ` +
       `docker inspect -f '{{.Config.Image}}' ${t.container} && echo "$img" && ` +
-      `docker image inspect -f '{{json .RepoDigests}}' "$img"`,
+      `docker image inspect -f '{{json .RepoDigests}}' "$img" && ` +
+      `docker inspect -f '{{json .Config.Labels}}' ${t.container} && ` +
+      `docker image inspect -f '{{json .Config.Labels}}' "$img" && ` +
+      `docker image inspect -f '{{json .Config.Env}}' "$img"`,
     ], { signal }),
   );
   if (!info.imageRef) {
     throw new Error(`${t.host}/${t.container}: docker inspect gave no image`);
   }
-  const repo = imageRepository(info.imageRef);
-  const pinned = info.repoDigests.find((d) => imageRepository(d) === repo) ??
-    info.repoDigests[0];
+  const repo = imageRepository(info.imageRef, false);
+  const pinned =
+    info.repoDigests.find((d) => imageRepository(d, false) === repo) ??
+      info.repoDigests[0];
   // The fingerprint is what decides a rebuild: the registry digest, or the
   // local image id for an image built on the host.
   const fingerprint = pinned ? pinned.split("@")[1] : info.imageId;
-  const base = { imageRef: info.imageRef, fingerprint };
+  const base = {
+    imageRef: info.imageRef,
+    fingerprint,
+    placement: containerPlacement(t.host, t.container, info.labels),
+    version: containerVersion(
+      info.imageRef,
+      fingerprint,
+      info.imageLabels,
+      info.env,
+    ),
+  };
 
   const prev = prior ? await prior() : null;
   if (prev?.fingerprint === fingerprint && prev.vdr) {
     return { ...reusedCatalog(prev.vdr), ...base };
   }
 
-  const root = rootNode(t.container, imageVersion(info.imageRef), "container");
+  const root = rootNode(
+    t.container,
+    base.version,
+    "container",
+  );
   root.properties["container:host"] = t.host;
   root.properties["container:imageRef"] = info.imageRef;
   root.properties["container:imageDigest"] = fingerprint;
@@ -1031,6 +1157,15 @@ export const SbomSummarySchema = z.object({
     observed: z.enum(["running", "artifact"]),
   }).optional().describe(
     "What the timeline groups scans by (image repository, host, package, repo) and the version this scan saw",
+  ),
+  placement: z.object({
+    host: z.string(),
+    group: z.string().optional(),
+    groupKind: z.enum(["compose", "unraid", "standalone"]).optional(),
+    service: z.string().optional(),
+    container: z.string().optional(),
+  }).optional().describe(
+    "Where it runs: host → compose project / Unraid template / standalone → service → container",
   ),
   fingerprint: z.string().optional().describe(
     "What decides a dependency-graph rebuild: the container image digest (or local image id)",
@@ -1269,7 +1404,11 @@ export async function scanTarget(
   const asset = assetOf(
     target,
     { name: rootNow.name, version: rootNow.version },
-    { runningKernel: cat.host?.runningKernel, imageRef: cat.imageRef },
+    {
+      runningKernel: cat.host?.runningKernel,
+      imageRef: cat.imageRef,
+      version: cat.version,
+    },
   );
   let findings: Finding[] = [];
   let triageSummary: SbomSummary["triage"];
@@ -1318,6 +1457,8 @@ export async function scanTarget(
       kind: target.kind,
       root: { name: root.name, version: root.version },
       asset,
+      placement: cat.placement ??
+        (target.kind === "host" ? { host: target.host } : undefined),
       fingerprint: cat.fingerprint,
       graph: cat.reused ? "reused" : "rebuilt",
       distro: cat.distro
@@ -1819,12 +1960,18 @@ export const DiffSchema = z.object({
 /** The `@magistr/sbom` model definition. */
 export const model = {
   type: "@magistr/sbom",
-  version: "2026.12.11.2",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.12.11.2",
       description:
         "Adds triage (buckets, actions, evidence), host kernel-module facts, the timeline snapshot and the diff method; existing sbom records stay valid (new fields are optional)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
+      description:
+        "Adds placement (host, compose project or Unraid template, service, container) and a real version for floating image tags; existing records stay valid (new field is optional)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
