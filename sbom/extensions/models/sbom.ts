@@ -1963,15 +1963,15 @@ export const model = {
   version: "2026.12.12.1",
   upgrades: [
     {
-      toVersion: "2026.12.12.1",
-      description:
-        "Adds placement (host, compose project or Unraid template, service, container) and a real version for floating image tags; existing records stay valid (new field is optional)",
-      upgradeAttributes: (old: Record<string, unknown>) => old,
-    },
-    {
       toVersion: "2026.12.11.2",
       description:
         "Adds triage (buckets, actions, evidence), host kernel-module facts, the timeline snapshot and the diff method; existing sbom records stay valid (new fields are optional)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
+      description:
+        "Adds placement (host, compose project or Unraid template, service, container) and a real version for floating image tags; existing records stay valid (new field is optional)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
