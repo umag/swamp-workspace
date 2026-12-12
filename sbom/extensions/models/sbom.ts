@@ -914,9 +914,14 @@ export function parseContainerInspect(out: string): {
 /**
  * The software version a container image carries. A precise tag
  * (`v3.7.22`) is used as is. A floating tag (`7`, `latest`, `release`)
- * says nothing about what runs, so read the image's OCI version label, then
- * its `<NAME>_VERSION` env (`MONGO_VERSION` for mongo), else keep the tag
- * with the short digest so that a new image still shows as a change.
+ * says nothing about what runs, so look inside the image, most specific
+ * first:
+ * 1. a `<NAME>_VERSION` env named after the repository (`MONGO_VERSION`
+ *    for mongo, `PG_VERSION` for postgres);
+ * 2. a vendor label named after it (`com.clickhouse.build.version`);
+ * 3. the OCI version label, unless a base image set it: Ubuntu's label says
+ *    "22.04" with `ref.name` "ubuntu", which is not the software;
+ * else keep the tag with the short digest, so a new image still shows.
  */
 export function containerVersion(
   imageRef: string,
@@ -926,16 +931,31 @@ export function containerVersion(
 ): string {
   const tag = imageVersion(imageRef, false);
   if (/^v?\d+\.\d+\.\d+/.test(tag)) return tag;
-  const oci = imageLabels["org.opencontainers.image.version"]?.trim();
-  if (oci && /\d/.test(oci)) return oci;
-  const base = imageRepository(imageRef, false).split("/").pop()!
-    .toUpperCase().replace(/[^A-Z0-9]/g, "_");
+  const repo = imageRepository(imageRef, false);
+  const base = repo.split("/").pop()!.toUpperCase().replace(/[^A-Z0-9]/g, "_");
   for (
     const name of [`${base}_VERSION`, base === "POSTGRES" ? "PG_VERSION" : ""]
   ) {
     const e = name && env.find((v) => v.startsWith(`${name}=`));
-    if (e) return e.slice(name.length + 1);
+    if (e && /\d/.test(e)) return e.slice(name.length + 1);
   }
+  // Words of the repository path that can name the software.
+  const words = repo.toLowerCase().split(/[/._:-]/).filter((w) =>
+    w.length >= 4 && !/^\d|^(docker|library|server|image|ghcr|index)$/.test(w)
+  );
+  for (const [k, v] of Object.entries(imageLabels)) {
+    const key = k.toLowerCase();
+    if (
+      key.endsWith("version") && !key.startsWith("org.opencontainers.") &&
+      words.some((w) => key.includes(w)) && /\d/.test(v)
+    ) return v.trim();
+  }
+  const oci = imageLabels["org.opencontainers.image.version"]?.trim();
+  const refName = imageLabels["org.opencontainers.image.ref.name"]
+    ?.toLowerCase();
+  const inherited = refName !== undefined &&
+    !words.some((w) => refName.includes(w));
+  if (oci && /\d/.test(oci) && !inherited) return oci;
   const short = fingerprint.replace(/^sha256:/, "").slice(0, 12);
   return [tag, short].filter(Boolean).join("@");
 }
@@ -1960,7 +1980,7 @@ export const DiffSchema = z.object({
 /** The `@magistr/sbom` model definition. */
 export const model = {
   type: "@magistr/sbom",
-  version: "2026.12.12.1",
+  version: "2026.12.12.2",
   upgrades: [
     {
       toVersion: "2026.12.11.2",
@@ -1972,6 +1992,12 @@ export const model = {
       toVersion: "2026.12.12.1",
       description:
         "Adds placement (host, compose project or Unraid template, service, container) and a real version for floating image tags; existing records stay valid (new field is optional)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.2",
+      description:
+        "Container version read from the image's own env or vendor label before an OCI label a base image set; no attribute changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

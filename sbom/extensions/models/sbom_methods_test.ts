@@ -607,6 +607,31 @@ Deno.test("containers: a floating tag resolves to the version inside the image",
     }, []),
     "1.4.0",
   );
+  // Real images from the Unraid host (2026-12-12).
+  const ubuntu = {
+    "org.opencontainers.image.ref.name": "ubuntu",
+    "org.opencontainers.image.version": "22.04",
+  };
+  assertEquals(
+    containerVersion("mongo:7", "sha256:a", ubuntu, ["MONGO_VERSION=7.0.50"]),
+    "7.0.50",
+  );
+  assertEquals(
+    containerVersion("clickhouse/clickhouse-server:25.8", "sha256:a", {
+      ...ubuntu,
+      "com.clickhouse.build.version": "25.8.33.6",
+    }, []),
+    "25.8.33.6",
+  );
+  assertEquals(
+    containerVersion(
+      "redis/redis-stack-server:latest",
+      "sha256:abcdef1234567",
+      ubuntu,
+      [],
+    ),
+    "latest@abcdef123456",
+  );
   assertEquals(
     containerVersion("x/app:latest", "sha256:abcdef1234567890", {}, []),
     "latest@abcdef123456",
