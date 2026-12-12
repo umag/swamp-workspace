@@ -13,6 +13,14 @@ import {
 } from "@swamp-club/ui";
 import { Timeline } from "./sbom/Timeline.tsx";
 import { FindingsMap } from "./sbom/FindingsMap.tsx";
+import { TargetTree } from "./sbom/TargetTree.tsx";
+import {
+  buildTargetTree,
+  findNode,
+  pathTo,
+  totals,
+  type TreeNode,
+} from "./sbom/tree.ts";
 import {
   assetOfPoint,
   BUCKET_COLOR,
@@ -20,7 +28,6 @@ import {
   BUCKETS,
   diffSnapshots,
   type Finding,
-  groupByAsset,
   type ScanPoint,
   SEVERITY_COLOR,
   severityParts,
@@ -34,7 +41,7 @@ import {
 const MODEL = "sbom";
 
 const POINTS_SELECT =
-  '{"name": name, "version": version, "createdAt": createdAt, "runId": workflowRunId, "workflowName": workflowName, "target": attributes.target, "components": attributes.present, "bySeverity": attributes.vulns.bySeverity, "buckets": has(attributes.triage) ? attributes.triage.buckets : null, "runningKernel": has(attributes.host) ? attributes.host.runningKernel : null, "asset": has(attributes.asset) ? attributes.asset : null}';
+  '{"name": name, "version": version, "createdAt": createdAt, "runId": workflowRunId, "workflowName": workflowName, "target": attributes.target, "components": attributes.present, "bySeverity": attributes.vulns.bySeverity, "buckets": has(attributes.triage) ? attributes.triage.buckets : null, "runningKernel": has(attributes.host) ? attributes.host.runningKernel : null, "asset": has(attributes.asset) ? attributes.asset : null, "placement": has(attributes.placement) ? attributes.placement : null}';
 
 interface ActionRow {
   bucket: string;
@@ -89,21 +96,47 @@ export function App() {
     select: POINTS_SELECT,
     limit: 5000,
   });
-  const byTarget = useMemo(() => {
+  const allPoints = useMemo(() => {
     const p = pointsQ.data?.data.projected;
-    return groupByAsset(
-      toScanPoints(p && p.shape === "map" ? p.rows : []),
-    );
+    return [
+      ...toScanPoints(p && p.shape === "map" ? p.rows : []).values(),
+    ].flat();
   }, [pointsQ.data]);
-  const targets = [...byTarget.keys()].sort();
-  const [target, setTarget] = useState<string | null>(null);
-  const current = target ?? targets[0] ?? null;
-  const points: ScanPoint[] = current ? byTarget.get(current) ?? [] : [];
+  const tree = useMemo(() => buildTargetTree(allPoints), [allPoints]);
+  const [nodeId, setNodeId] = useState<string | null>(null);
+  // A software node is "sw:<target>|<name>": its container, with the map
+  // narrowed to that software.
+  const sw = nodeId?.startsWith("sw:")
+    ? /^sw:(.*)\|([^|]*)$/.exec(nodeId)
+    : null;
+  const nodeKey = sw ? `c:${sw[1]}` : nodeId ?? tree.children[0]?.id ?? "";
+  const node: TreeNode | undefined = findNode(tree, nodeKey);
+  const nodePath = pathTo(tree, nodeKey);
+  const label = nodePath.length > 0
+    ? [...nodePath.map((id) => findNode(tree, id)!.label), ...(sw ? [sw[2]] : [])]
+      .join(" / ")
+    : "Select a host, project or container";
+  const detailTarget = node?.target;
+  const points: ScanPoint[] = useMemo(() => {
+    if (!detailTarget) return [];
+    const mine = allPoints.filter((p) => p.target === detailTarget);
+    const names = new Set(mine.map((p) => assetOfPoint(p).name));
+    // This target's scans, plus image scans of the same software as the
+    // baseline before it was observed running.
+    return allPoints
+      .filter((p) =>
+        p.target === detailTarget ||
+        (assetOfPoint(p).observed !== "running" &&
+          names.has(assetOfPoint(p).name))
+      )
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }, [allPoints, detailTarget]);
   const [sel, setSel] = useState<number | null>(null);
   const selected = sel === null || sel >= points.length
     ? points.length - 1
     : sel;
-  useEffect(() => setSel(null), [current]);
+  useEffect(() => setSel(null), [detailTarget]);
+  const [tab, setTab] = useState("actions");
   const point = points[selected];
   const changes = versionChanges(points);
   const upgrade = changes.find((c) => c.index === selected);
@@ -173,6 +206,12 @@ export function App() {
     : null;
 
   const [pick, setPick] = useState<string | null>(null);
+  useEffect(() => {
+    if (sw) {
+      setPick(sw[2]);
+      setTab("map");
+    } else setPick(null);
+  }, [nodeId]);
   const picked = (triageFile.value?.findings ?? []).filter((f) =>
     pick !== null && (f.component === pick || f.via === pick)
   );
@@ -182,22 +221,27 @@ export function App() {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-3">
           <h1 className="text-lg font-bold">{app.title}</h1>
-          <select
-            className="rounded-md border border-border bg-background px-2 py-1 text-sm"
-            value={current ?? ""}
-            onChange={(e) => setTarget(e.target.value)}
-          >
-            {targets.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          <TargetTree
+            model={MODEL}
+            tree={tree}
+            selected={nodeId ?? nodeKey}
+            label={label}
+            path={nodePath}
+            onSelect={setNodeId}
+          />
         </div>
         <Badge>{connected ? "Connected" : "Reconnecting"}</Badge>
       </header>
 
       {pointsQ.error && <p className="text-sm">{pointsQ.error}</p>}
-      {pointsQ.data && targets.length === 0 && (
+      {pointsQ.data && allPoints.length === 0 && (
         <p className="text-sm text-muted-foreground">
           No scans yet. Run the sbom-scan workflow.
         </p>
+      )}
+
+      {node && node.children.length > 0 && (
+        <Overview node={node} onSelect={setNodeId} />
       )}
 
       {point && (
@@ -252,7 +296,7 @@ export function App() {
       )}
 
       {point && (
-        <Tabs defaultValue="actions">
+        <Tabs value={tab} onValueChange={setTab}>
           <TabsList>
             <TabsTrigger value="actions">Actions</TabsTrigger>
             <TabsTrigger value="map">Map</TabsTrigger>
@@ -414,6 +458,69 @@ export function App() {
         </Tabs>
       )}
     </main>
+  );
+}
+
+/** Totals and children of a host, project or service: latest scans only. */
+function Overview(
+  { node, onSelect }: { node: TreeNode; onSelect: (id: string) => void },
+) {
+  const t = totals(node);
+  const rows = node.children.map((c) => ({ c, t: totals(c) }));
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          {node.label} · {t.targets} scanned targets ·{" "}
+          {Object.values(t.bySeverity).reduce((a, b) => a + b, 0).toLocaleString()} matches
+        </CardTitle>
+        <div className="flex flex-wrap gap-3 text-xs">
+          {BUCKETS.map((b) => (
+            <span key={b} className="inline-flex items-center gap-1">
+              <i className="inline-block h-2 w-2 rounded-sm" style={{ background: BUCKET_COLOR[b] }} />
+              {BUCKET_LABEL[b]} {(t.buckets[b]?.uniqueVulns ?? 0).toLocaleString()}
+            </span>
+          ))}
+        </div>
+      </CardHeader>
+      <CardContent>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1">Name</th>
+              <th>Version</th>
+              <th className="text-right">Targets</th>
+              <th className="text-right">Critical</th>
+              <th className="text-right">High</th>
+              <th className="text-right">Fix now</th>
+              <th className="text-right">Matches</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(({ c, t }) => (
+              <tr
+                key={c.id}
+                className="cursor-pointer border-t border-border hover:bg-muted"
+                onClick={() => onSelect(c.id)}
+              >
+                <td className="py-1">
+                  <span className="mr-2 text-[10px] uppercase tracking-wide text-muted-foreground">{c.kind}</span>
+                  {c.label}
+                </td>
+                <td className="text-xs text-muted-foreground">{c.version ?? ""}</td>
+                <td className="text-right tabular-nums">{t.targets}</td>
+                <td className="text-right tabular-nums">{t.bySeverity.Critical || ""}</td>
+                <td className="text-right tabular-nums">{t.bySeverity.High || ""}</td>
+                <td className="text-right tabular-nums">{t.buckets["fix-now"]?.uniqueVulns || ""}</td>
+                <td className="text-right tabular-nums">
+                  {Object.values(t.bySeverity).reduce((a, b) => a + b, 0).toLocaleString()}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </CardContent>
+    </Card>
   );
 }
 

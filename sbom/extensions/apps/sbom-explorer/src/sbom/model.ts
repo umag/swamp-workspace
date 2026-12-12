@@ -63,6 +63,13 @@ export interface ScanPoint {
   buckets?: Record<string, { findings: number; uniqueVulns: number }>;
   runningKernel?: string;
   asset?: { name: string; version: string; observed: "running" | "artifact" };
+  placement?: {
+    host: string;
+    group?: string;
+    groupKind?: "compose" | "unraid" | "standalone";
+    service?: string;
+    container?: string;
+  };
 }
 
 /** Turn projected `data.query` rows into scan points grouped by target. */
@@ -85,6 +92,7 @@ export function toScanPoints(
       buckets: (r.buckets ?? undefined) as ScanPoint["buckets"],
       runningKernel: r.runningKernel ? String(r.runningKernel) : undefined,
       asset: (r.asset ?? undefined) as ScanPoint["asset"],
+      placement: (r.placement ?? undefined) as ScanPoint["placement"],
     };
     const list = by.get(target) ?? [];
     list.push(p);
