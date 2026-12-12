@@ -1082,9 +1082,28 @@ async function containerCatalog(
     ),
   };
 
+  // An OCI version label equal to the distro release came from the base
+  // image (Ubuntu 24.04 sets only that label): not the software's version.
+  const fixVersion = (cat: Catalog): Catalog => {
+    if (!cat.distro || cat.distro.versionID !== base.version) return cat;
+    const version = containerVersion(
+      info.imageRef,
+      fingerprint,
+      Object.fromEntries(
+        Object.entries(info.imageLabels).filter(([k]) =>
+          k !== "org.opencontainers.image.version"
+        ),
+      ),
+      info.env,
+    );
+    const r = cat.graph.nodes.get(cat.graph.root);
+    if (r) r.version = version;
+    return { ...cat, version };
+  };
+
   const prev = prior ? await prior() : null;
   if (prev?.fingerprint === fingerprint && prev.vdr) {
-    return { ...reusedCatalog(prev.vdr), ...base };
+    return fixVersion({ ...reusedCatalog(prev.vdr), ...base });
   }
 
   const root = rootNode(
@@ -1104,7 +1123,7 @@ async function containerCatalog(
       undefined,
       signal,
     );
-    return { ...cat, ...base };
+    return fixVersion({ ...cat, ...base });
   }
   // Built on the host: no registry has it. Stream it with docker save.
   const dir = await Deno.makeTempDir({ prefix: "swamp-sbom-image-" });
@@ -1125,7 +1144,7 @@ async function containerCatalog(
       undefined,
       signal,
     );
-    return { ...cat, ...base };
+    return fixVersion({ ...cat, ...base });
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
   }
@@ -1523,6 +1542,13 @@ export interface ScanResult {
   version?: string;
   graph?: "rebuilt" | "reused";
   matches?: number;
+  /** The container exited between discovery and its scan (fleet only). */
+  gone?: boolean;
+}
+
+/** docker's answer for a container that no longer exists. */
+export function containerGone(error: string | undefined): boolean {
+  return /No such (object|container)/.test(error ?? "");
 }
 
 /** Scan every target; never throws for one target, reports each instead. */
@@ -1770,7 +1796,13 @@ export async function fleetImpl(
       maxLookups: args.maxLookups,
     }, context)
     : { handles: [] as Array<{ name: string }>, results: [] as ScanResult[] };
-  const failed = results.filter((r) => !r.ok);
+  // A short-lived container (`docker run --rm`) can exit after discovery.
+  for (const r of results) {
+    if (!r.ok && r.target.startsWith("container+") && containerGone(r.error)) {
+      r.gone = true;
+    }
+  }
+  const failed = results.filter((r) => !r.ok && !r.gone);
   handles.push(
     await context.writeResource("fleet", "fleet", {
       hosts,
@@ -1980,7 +2012,7 @@ export const DiffSchema = z.object({
 /** The `@magistr/sbom` model definition. */
 export const model = {
   type: "@magistr/sbom",
-  version: "2026.12.12.2",
+  version: "2026.12.12.3",
   upgrades: [
     {
       toVersion: "2026.12.11.2",
@@ -1998,6 +2030,12 @@ export const model = {
       toVersion: "2026.12.12.2",
       description:
         "Container version read from the image's own env or vendor label before an OCI label a base image set; no attribute changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.3",
+      description:
+        "fleet results may carry gone=true for a container that exited before its scan; existing records stay valid",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2034,6 +2072,9 @@ export const model = {
           version: z.string().optional(),
           graph: z.enum(["rebuilt", "reused"]).optional(),
           matches: z.number().optional(),
+          gone: z.boolean().optional().describe(
+            "The container exited between discovery and its scan: not a failure",
+          ),
         })),
         counts: z.object({
           targets: z.number(),

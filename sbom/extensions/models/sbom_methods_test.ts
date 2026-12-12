@@ -675,3 +675,72 @@ Deno.test("containers: scan records placement and the resolved version", async (
     container: "MongoDB",
   });
 });
+
+Deno.test("containers: an OCI version equal to the distro release is the base image's, not the software's", async () => {
+  const run: CommandRunner = (cmd) => {
+    if (cmd === "ssh") {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout:
+          'ghcr.io/shokoanime/server:latest\nsha256:img\n["ghcr.io/shokoanime/server@sha256:abcdef1234567"]\n' +
+          '{}\n{"org.opencontainers.image.version":"24.04"}\n[]\n',
+      });
+    }
+    return Promise.resolve({
+      code: 0,
+      stderr: "",
+      stdout: JSON.stringify({
+        artifacts: [],
+        source: { version: "" },
+        distro: { id: "ubuntu", versionID: "24.04", name: "Ubuntu" },
+      }),
+    });
+  };
+  const { ctx, resources } = fakeContext();
+  const target = "container+ssh://h/shoko_server";
+  await scanImpl(
+    { run, fetcher: noFetch, download: () => Promise.resolve() },
+    { targets: [target], vulns: false },
+    ctx,
+  );
+  const s = resources[`sbom/${await targetKey(target)}`];
+  assertEquals(
+    (s.asset as { version: string }).version,
+    "latest@abcdef123456",
+  );
+});
+
+Deno.test("fleet: a container that exits before its scan is reported, not a failure", async () => {
+  const { fleetImpl } = await import("./sbom.ts");
+  const run: CommandRunner = (cmd, args) => {
+    const last = args[args.length - 1] ?? "";
+    if (cmd === "ssh" && last.includes("dpkg-query >/dev/null")) {
+      return Promise.resolve({
+        code: 0,
+        stderr: "",
+        stdout: "C=kind_thompson\n",
+      });
+    }
+    if (cmd === "ssh" && last.includes("docker inspect")) {
+      return Promise.resolve({
+        code: 1,
+        stderr: "Error: No such object: kind_thompson",
+        stdout: "",
+      });
+    }
+    return Promise.resolve({ code: 0, stderr: "", stdout: '{"matches":[]}' });
+  };
+  const { ctx, resources } = fakeContext();
+  await fleetImpl(
+    { run, fetcher: noFetch, download: () => Promise.resolve() },
+    { hosts: ["ssh://h"], vulns: false },
+    ctx,
+  );
+  const fleet = resources["fleet/fleet"] as {
+    counts: { failed: number };
+    results: Array<{ gone?: boolean }>;
+  };
+  assertEquals(fleet.counts.failed, 0);
+  assertEquals(fleet.results[0].gone, true);
+});

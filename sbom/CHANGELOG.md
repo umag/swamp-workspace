@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026.12.12.3
+
+### Fixed
+
+- `fleet` failed when a short-lived container (`docker run --rm`) exited between
+  discovery and its scan. Such a container is now reported with `gone: true` and
+  does not fail the run.
+- A container whose only version label is the distro release (Ubuntu 24.04
+  images set `org.opencontainers.image.version` to "24.04") no longer shows that
+  as its version; it falls back to the tag with the short digest.
+
 ## 2026.12.12.2
 
 ### Fixed
