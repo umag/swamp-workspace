@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.15.1
+
+### Changed
+
+- Dependency bump: `mppx` `0.22.7` -> `0.22.14` (patch releases, none labelled
+  breaking). No schema change. 0.22.14 is the newest release that satisfies the
+  24h minimum-dependency-age policy; 0.22.15-0.22.20 are too new and will be
+  taken in a later bump. Relevant upstream changes on the Stripe charge path:
+  0.22.8 adds `methodDetails.livemode` to Stripe charge challenges; 0.22.9
+  returns `CredentialReplayedError` for replayed PaymentIntents. The rest is
+  Tempo, Zone, session, proxy, CLI or x402 work the model does not call.
+
 ## 2026.12.07.1
 
 ### Changed

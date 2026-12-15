@@ -39,8 +39,8 @@
  * @module
  */
 import { z } from "npm:zod@4";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.22.7";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.7/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.22.14";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.22.14/server";
 import Stripe from "npm:stripe@23.3.0-beta.1";
 // BUNDLE RESOLUTION ONLY — not used by this model's code paths.
 // mppx declares @modelcontextprotocol/sdk as an OPTIONAL peer and reaches for
@@ -1026,7 +1026,7 @@ async function retrievePaymentIntent(
  * grant, spend by reference) + full seller API. */
 export const model = {
   type: "@magistr/stripe-mpp",
-  version: "2026.12.07.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.09.19.2",
@@ -1117,6 +1117,11 @@ export const model = {
       toVersion: "2026.12.07.1",
       description:
         "Dependency bump: mppx 0.22.3 -> 0.22.7, linkCliVersion default 1.7.0 -> 1.7.1; no schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Dependency bump: mppx 0.22.7 -> 0.22.14; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
