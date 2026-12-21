@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.12.21.1
+
+### Changed
+
+- Dependency bump: `mppx` `0.22.14` -> `0.23.5`, `stripe` `23.3.0-beta.1` ->
+  `23.5.0-beta.2` (clears release-watch drift #319). No schema change. Upstream
+  notes: 0.23.2 makes `Credential.deserialize`/`Receipt.deserialize` strict
+  (unpadded base64url, lowercase method, space after `Payment`); 0.23.5 tightens
+  `Challenge` whitespace parsing and returns a 500 with `Retry-After` for Stripe
+  charges with an unknown outcome. The stripe beta range lists no
+  SharedPayment/IssuedToken changes. `PREVIEW_API_VERSION` is unchanged.
+
 ## 2026.12.15.1
 
 ### Changed
