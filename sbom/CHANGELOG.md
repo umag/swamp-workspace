@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.21.1
+
+### Changed
+
+- Default syft 1.57.2 -> 1.58.0 and grype 0.122.1 -> 0.124.0 (release-watch
+  #318). Not exercised against the new binaries. Worth watching: syft 1.58.0
+  lowercases Swift purl names (purl matching of grype results), and grype
+  0.124.0 changes distro matching, so results for a given `--distro` may shift.
+
 ## 2026.12.12.3
 
 ### Fixed
