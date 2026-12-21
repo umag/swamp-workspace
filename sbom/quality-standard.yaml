@@ -39,10 +39,10 @@ watch:
   sources:
     - kind: github-release
       repo: anchore/syft
-      baseline: v1.57.2
+      baseline: v1.58.0
     - kind: github-release
       repo: anchore/grype
-      baseline: v0.122.1
+      baseline: v0.124.0
 canary:
   state: na
   justification: no service of its own to probe — scan targets are user supplied, and the external APIs it reads (deps.dev, the Go module proxy, GitHub releases) are exercised end to end by every real scan and covered by recorded shapes in the contract suite

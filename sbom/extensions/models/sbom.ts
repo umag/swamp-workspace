@@ -75,8 +75,8 @@ const GlobalArgsSchema = z.object({
   grypeDbDir: z.string().optional().describe(
     "grype vulnerability database cache (~4 GB); default <toolsDir>/grype-db",
   ),
-  syftVersion: z.string().default("1.57.2").describe("syft release to use"),
-  grypeVersion: z.string().default("0.122.1").describe("grype release to use"),
+  syftVersion: z.string().default("1.58.0").describe("syft release to use"),
+  grypeVersion: z.string().default("0.124.0").describe("grype release to use"),
   syftBinary: z.string().optional().describe(
     "Use this syft executable instead of downloading one",
   ),
@@ -2012,7 +2012,7 @@ export const DiffSchema = z.object({
 /** The `@magistr/sbom` model definition. */
 export const model = {
   type: "@magistr/sbom",
-  version: "2026.12.12.3",
+  version: "2026.12.21.1",
   upgrades: [
     {
       toVersion: "2026.12.11.2",
@@ -2036,6 +2036,12 @@ export const model = {
       toVersion: "2026.12.12.3",
       description:
         "fleet results may carry gone=true for a container that exited before its scan; existing records stay valid",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.21.1",
+      description:
+        "Default syft 1.58.0 and grype 0.124.0; no attribute changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
