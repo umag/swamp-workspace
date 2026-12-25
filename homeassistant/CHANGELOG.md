@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026.12.25.2
+
+### Added
+
+- `list-registry`: the area, device and entity registries.
+- `assign-rooms`, `rename-entities` and `set-integration-polling`: change many
+  items in one call, with `dryRun` and a report that is written even when a
+  change is rejected or the connection ends.
+- `list-repairs`, `get-error-log` and `render-template`.
+- `zha-network-info` and `zha-devices` for Zigbee (ZHA) networks.
+
+### Fixed
+
+- The access token is now removed from REST replies and from the stored copy of
+  `call-service` data and `update-automation` configs, not only from errors.
+- A malformed WebSocket frame fails the request; it could end the process.
+
+### Changed
+
+- `update-automation` refuses a config that contains `<redacted>`, so a config
+  read with `get-automation-config` cannot overwrite a real token.
+- `wsTimeoutMs` now limits the WebSocket login and each command separately, not
+  the whole statistics request. `get-statistics` can take up to twice the value.
+
 ## 2026.12.25.1
 
 ### Fixed

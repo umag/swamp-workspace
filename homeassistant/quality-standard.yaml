@@ -28,6 +28,7 @@ tests:
     state: present
     files:
       - "extensions/models/homeassistant_methods_test.ts"
+      - "extensions/models/homeassistant_session_test.ts"
   adversarial:
     state: present
     files:

@@ -1218,12 +1218,13 @@ Deno.test("#322: fetchStatistics clears its timer and removes its abort listener
     abort: [{ kind: "none" }],
   };
   const messages: Record<string, string> = {};
+  const originalSet = globalThis.setTimeout;
   const originalClear = globalThis.clearTimeout;
   for (const [name, steps] of Object.entries(settlePaths)) {
     const ac = new AbortController();
     const { signal } = ac;
     let listeners = 0;
-    let cleared = 0;
+    const open = new Set<unknown>();
     const add = signal.addEventListener.bind(signal);
     const remove = signal.removeEventListener.bind(signal);
     signal.addEventListener = (...a: Parameters<typeof add>) => {
@@ -1235,8 +1236,15 @@ Deno.test("#322: fetchStatistics clears its timer and removes its abort listener
       remove(...a);
     };
     const { ctx } = makeCtx({ ...GLOBAL_ARGS, wsTimeoutMs: 20 });
+    let started = 0;
+    globalThis.setTimeout = ((...a: Parameters<typeof originalSet>) => {
+      const id = originalSet(...a);
+      started++;
+      open.add(id);
+      return id;
+    }) as typeof setTimeout;
     globalThis.clearTimeout = (id) => {
-      cleared++;
+      open.delete(id);
       originalClear(id);
     };
     try {
@@ -1250,10 +1258,12 @@ Deno.test("#322: fetchStatistics clears its timer and removes its abort listener
         await pending;
       });
     } finally {
+      globalThis.setTimeout = originalSet;
       globalThis.clearTimeout = originalClear;
     }
     assertEquals(listeners, 0, `${name}: listener removed`);
-    assertEquals(cleared, 1, `${name}: timer cleared`);
+    assert(started > 0, `${name}: the spy must see the timers`);
+    assertEquals(open.size, 0, `${name}: every timer cleared`);
   }
   assertEquals(
     messages.timeout,
