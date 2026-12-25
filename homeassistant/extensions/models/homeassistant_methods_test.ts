@@ -995,3 +995,188 @@ Deno.test("new: LB7's per-entity backfill failure DOES log a warning — and tha
     );
   }
 });
+
+// ---------------------------------------------------------------------------
+// backfill-to-vm — time limits and cancellation (#322)
+// ---------------------------------------------------------------------------
+
+/** Never answers; rejects with the signal's reason on abort, as fetch does. */
+function noAnswer(req: Request): Promise<Response> {
+  return new Promise((_, reject) => {
+    if (req.signal.aborted) return reject(req.signal.reason);
+    req.signal.addEventListener("abort", () => reject(req.signal.reason));
+  });
+}
+
+const isImport = (req: Request) =>
+  new URL(req.url).pathname === "/api/v1/import";
+
+const TWO_ENTITIES = {
+  entities: [
+    { entityId: "sensor.example_temperature", metricName: "ha_temp" },
+    { entityId: "light.example_lamp", metricName: "ha_lamp" },
+  ],
+  startTime: "2026-01-01T00:00:00Z",
+  endTime: "2026-01-01T03:00:00Z",
+};
+
+const twoEntitySteps = (index: number) =>
+  happySteps(TWO_ENTITIES.entities[index].entityId, TEMP_POINTS);
+
+Deno.test("#322: backfill-to-vm: a /states timeout skips that entity with an error and a warning — never imports it under a fallback label", async () => {
+  const { ctx, written, logs } = makeCtx({
+    ...GLOBAL_ARGS,
+    httpTimeoutMs: 20,
+  });
+  const imports: string[] = [];
+  const routes: Route[] = [
+    (req) => {
+      if (isImport(req)) {
+        return req.text().then((body) => {
+          imports.push(body);
+          return json({}, 200);
+        });
+      }
+      return req.url.endsWith("/sensor.example_temperature")
+        ? noAnswer(req)
+        : undefined;
+    },
+    ...backfillRoutes(),
+  ];
+  await withFetchStub(
+    routes,
+    () =>
+      withWebSocketStub(
+        twoEntitySteps,
+        () => run("backfill-to-vm", TWO_ENTITIES, ctx),
+      ),
+  );
+  assertEquals(imports.length, 1);
+  assert(!imports[0].includes("ha_temp"), "timed-out entity must be skipped");
+  assert(imports[0].includes("ha_lamp"), "the other entity still imports");
+  const report = written.find((w) => w.spec === "backfill-report")!;
+  const [temp, lamp] = report.payload.entities as Array<
+    { points: number; error?: string }
+  >;
+  assertEquals(temp.points, 0);
+  assert(temp.error?.includes("(limit: httpTimeoutMs=20)"), temp.error);
+  assertEquals(lamp.error, undefined);
+  assertEquals(logs.filter((l) => l.level === "warning").length, 1);
+});
+
+Deno.test("#322: backfill-to-vm: a stalled VM import times out, names VictoriaMetrics and never prints vmUrl", async () => {
+  const { ctx, written } = makeCtx({ ...GLOBAL_ARGS, httpTimeoutMs: 20 });
+  await withFetchStub(
+    [(req) => isImport(req) ? noAnswer(req) : undefined, ...backfillRoutes()],
+    async (calls) => {
+      const e = await withWebSocketStub(
+        twoEntitySteps,
+        () =>
+          assertRejects(
+            () =>
+              run("backfill-to-vm", {
+                ...TWO_ENTITIES,
+                vmUrl: "http://203.0.113.10:8428/vm-secret/..",
+              }, ctx),
+            Error,
+            "VM import timed out after 0.02s (limit: httpTimeoutMs=20). " +
+              "VictoriaMetrics may have accepted some or all samples",
+          ),
+      );
+      assert(!Deno.inspect(e).includes("vm-secret"));
+      assertEquals(calls.filter(isImport).length, 1);
+    },
+  );
+  assertEquals(written.length, 0);
+});
+
+Deno.test("#322: backfill-to-vm: cancellation stops the loop — no further entity, no import, no report", async () => {
+  for (const phase of ["statistics", "states"]) {
+    const { ctx, written } = makeCtx();
+    const ac = new AbortController();
+    await withFetchStub(
+      [(req) => {
+        ac.abort();
+        return noAnswer(req);
+      }],
+      (calls) =>
+        withWebSocketStub(
+          phase === "statistics" ? [{ kind: "none" }] : twoEntitySteps,
+          async (sockets) => {
+            const pending = assertRejects(
+              () =>
+                run("backfill-to-vm", TWO_ENTITIES, {
+                  ...ctx,
+                  signal: ac.signal,
+                }),
+              Error,
+              "backfill-to-vm cancelled",
+            );
+            if (phase === "statistics") ac.abort();
+            await pending;
+            assertEquals(sockets.length, 1, `${phase}: second entity started`);
+            assertEquals(calls.filter(isImport).length, 0);
+          },
+        ),
+    );
+    assertEquals(written.length, 0);
+  }
+});
+
+Deno.test("#322: backfill-to-vm: cancelling during the LAST entity's /states read rejects and writes no report", async () => {
+  // Empty statistics: no import follows, so nothing else would notice the
+  // cancel and the run would report success.
+  const { ctx, written } = makeCtx();
+  const ac = new AbortController();
+  const [entity] = TWO_ENTITIES.entities;
+  await withFetchStub(
+    [(req) => {
+      ac.abort();
+      return noAnswer(req);
+    }],
+    () =>
+      withWebSocketStub(
+        happySteps(entity.entityId, []),
+        () =>
+          assertRejects(
+            () =>
+              run("backfill-to-vm", { ...TWO_ENTITIES, entities: [entity] }, {
+                ...ctx,
+                signal: ac.signal,
+              }),
+            Error,
+            "backfill-to-vm cancelled",
+          ),
+      ),
+  );
+  assertEquals(written.length, 0);
+});
+
+Deno.test("#322: backfill-to-vm: cancelling during the VM import rejects with the VictoriaMetrics note, no token and no report", async () => {
+  const { ctx, written } = makeCtx();
+  const ac = new AbortController();
+  await withFetchStub(
+    [(req) => {
+      if (!isImport(req)) return undefined;
+      ac.abort(new Error(FAKE_TOKEN));
+      return noAnswer(req);
+    }, ...backfillRoutes()],
+    async () => {
+      const e = await withWebSocketStub(
+        twoEntitySteps,
+        () =>
+          assertRejects(
+            () =>
+              run("backfill-to-vm", TWO_ENTITIES, {
+                ...ctx,
+                signal: ac.signal,
+              }),
+            Error,
+            "VM import cancelled. VictoriaMetrics may have accepted",
+          ),
+      );
+      assert(!Deno.inspect(e).includes(FAKE_TOKEN));
+    },
+  );
+  assertEquals(written.length, 0);
+});

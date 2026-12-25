@@ -1,5 +1,11 @@
 import { z } from "npm:zod@4";
 
+const DEFAULT_HTTP_TIMEOUT_MS = 60_000;
+const DEFAULT_SERVICE_TIMEOUT_MS = 600_000;
+const DEFAULT_WS_TIMEOUT_MS = 60_000;
+/** `setTimeout` fires at once for a delay above 2^31-1 ms. */
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
 const InputSchema = z.object({
   host: z.string().describe("Home Assistant host (e.g., homeassistant.local)"),
   token: z.string().meta({ sensitive: true }).describe(
@@ -8,9 +14,21 @@ const InputSchema = z.object({
   protocol: z.string().optional().describe(
     "Protocol (http or https, default: https)",
   ),
-  wsTimeoutMs: z.number().int().positive().default(60000).describe(
-    "WebSocket statistics request timeout in ms (default: 60000)",
-  ),
+  wsTimeoutMs: z.number().int().positive().max(MAX_TIMEOUT_MS)
+    .default(DEFAULT_WS_TIMEOUT_MS).describe(
+      "WebSocket statistics request timeout in ms (default: 60000)",
+    ),
+  httpTimeoutMs: z.number().int().positive().max(MAX_TIMEOUT_MS)
+    .default(DEFAULT_HTTP_TIMEOUT_MS).describe(
+      "Time limit in ms for each REST read, update-automation and the " +
+        "backfill-to-vm VictoriaMetrics import (default: 60000)",
+    ),
+  serviceTimeoutMs: z.number().int().positive().max(MAX_TIMEOUT_MS)
+    .default(DEFAULT_SERVICE_TIMEOUT_MS).describe(
+      "Time limit in ms for call-service. Home Assistant answers only when " +
+        "the service ends, so raise it for long services such as " +
+        "update.install (default: 600000)",
+    ),
 });
 
 /**
@@ -70,6 +88,67 @@ function closeQuietly(
   }
 }
 
+/** A wait that ended at its time limit or because the run was cancelled. */
+class DeadlineError extends Error {
+  override name = "DeadlineError";
+}
+
+type Deadline = { signal?: AbortSignal; timeoutMs: number; setting: string };
+
+/** The limit for REST reads, config writes and the VictoriaMetrics import. */
+function httpDeadline(context): Deadline {
+  return {
+    signal: context.signal,
+    timeoutMs: context.globalArgs.httpTimeoutMs ?? DEFAULT_HTTP_TIMEOUT_MS,
+    setting: "httpTimeoutMs",
+  };
+}
+
+/** The limit for service calls, which answer only when the work ends. */
+function serviceDeadline(context): Deadline {
+  return {
+    signal: context.signal,
+    timeoutMs: context.globalArgs.serviceTimeoutMs ??
+      DEFAULT_SERVICE_TIMEOUT_MS,
+    setting: "serviceTimeoutMs",
+  };
+}
+
+/**
+ * Run `fn` until it settles, the time limit passes or the run is cancelled.
+ * `fn` must read the response body too: a server can stall after the headers.
+ * The errors carry no cause and no abort reason, because either can contain
+ * the token; `label` must already be redacted. `note` describes a side effect
+ * that may still happen, so it is left out when `fn` never started.
+ */
+async function withDeadline<T>(
+  label: string,
+  { signal, timeoutMs, setting }: Deadline,
+  fn: (signal: AbortSignal) => Promise<T>,
+  note = "",
+): Promise<T> {
+  if (signal?.aborted) throw new DeadlineError(`${label} cancelled`);
+  const limit = new AbortController();
+  const timer = setTimeout(() => limit.abort(), timeoutMs);
+  try {
+    return await fn(
+      signal ? AbortSignal.any([limit.signal, signal]) : limit.signal,
+    );
+  } catch (e) {
+    if (signal?.aborted) throw new DeadlineError(`${label} cancelled${note}`);
+    if (limit.signal.aborted) {
+      throw new DeadlineError(
+        `${label} timed out after ${
+          timeoutMs / 1000
+        }s (limit: ${setting}=${timeoutMs})${note}`,
+      );
+    }
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function fetchStatistics(
   host,
   token,
@@ -78,20 +157,40 @@ async function fetchStatistics(
   startTime,
   endTime,
   period,
-  timeoutMs = 60000,
+  timeoutMs = DEFAULT_WS_TIMEOUT_MS,
   logger?: { warning: (...args: unknown[]) => void },
+  signal?: AbortSignal,
 ): Promise<Record<string, unknown>[]> {
   const wsProto = (protocol || "https") === "https" ? "wss" : "ws";
   const wsUrl = `${wsProto}://${host}/api/websocket`;
   const requestId = 1;
+  // An abort listener never fires on a signal that is already aborted.
+  if (signal?.aborted) throw new DeadlineError("WebSocket request cancelled");
   return await new Promise<Record<string, unknown>[]>((resolve, reject) => {
     const ws = new WebSocket(wsUrl);
     let done = false;
-    const timer = setTimeout(() => {
+    const settle = () => {
       done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      settle();
       closeQuietly(ws, token, logger);
-      reject(new Error(`WebSocket timeout after ${timeoutMs / 1000}s`));
+      reject(new DeadlineError("WebSocket request cancelled"));
+    };
+    const timer = setTimeout(() => {
+      settle();
+      closeQuietly(ws, token, logger);
+      reject(
+        new DeadlineError(
+          `WebSocket timeout after ${
+            timeoutMs / 1000
+          }s (limit: wsTimeoutMs=${timeoutMs})`,
+        ),
+      );
     }, timeoutMs);
+    signal?.addEventListener("abort", onAbort);
     ws.addEventListener("message", (ev) => {
       let msg;
       try {
@@ -101,8 +200,7 @@ async function fetchStatistics(
         // rather than silently waiting out the full timeout. The message is
         // static (never echoes `ev.data`, which is server-controlled) so
         // this can't reopen the LB4 token-leak surface.
-        done = true;
-        clearTimeout(timer);
+        settle();
         closeQuietly(ws, token, logger);
         reject(new Error("WebSocket received a non-JSON frame"));
         return;
@@ -119,8 +217,7 @@ async function fetchStatistics(
           period,
         }));
       } else if (msg.type === "auth_invalid") {
-        done = true;
-        clearTimeout(timer);
+        settle();
         closeQuietly(ws, token, logger);
         reject(new Error(redactToken(`Auth invalid: ${msg.message}`, token)));
       } else if (msg.type === "result") {
@@ -130,8 +227,7 @@ async function fetchStatistics(
           // result.
           return;
         }
-        done = true;
-        clearTimeout(timer);
+        settle();
         closeQuietly(ws, token, logger);
         if (!msg.success) {
           reject(
@@ -168,8 +264,7 @@ async function fetchStatistics(
       }
     });
     ws.addEventListener("error", (e) => {
-      done = true;
-      clearTimeout(timer);
+      settle();
       const errEvent = e as Event & { message?: string };
       reject(
         new Error(
@@ -182,14 +277,31 @@ async function fetchStatistics(
     });
     ws.addEventListener("close", () => {
       if (done) return;
-      done = true;
-      clearTimeout(timer);
+      settle();
       reject(new Error("WebSocket closed before result"));
     });
   });
 }
 
-async function haFetch(host, token, path, protocol, options: RequestInit = {}) {
+function haFetch(
+  host,
+  token,
+  path,
+  protocol,
+  deadline: Deadline,
+  options: RequestInit = {},
+) {
+  const method = options.method || "GET";
+  return withDeadline(
+    redactToken(`HA API ${method} ${path}`, token),
+    deadline,
+    (signal) => haRequest(host, token, path, protocol, { ...options, signal }),
+    method === "GET" ? "" : ". Home Assistant may still complete the " +
+      "request; check the state before you run it again",
+  );
+}
+
+async function haRequest(host, token, path, protocol, options: RequestInit) {
   const proto = protocol || "https";
   const url = `${proto}://${host}/api${path}`;
   let response: Response;
@@ -228,7 +340,7 @@ async function haFetch(host, token, path, protocol, options: RequestInit = {}) {
  */
 export const model = {
   type: "@magistr/homeassistant",
-  version: "2026.10.25.10",
+  version: "2026.12.25.1",
   globalArguments: InputSchema,
   upgrades: [
     {
@@ -325,6 +437,13 @@ export const model = {
     {
       toVersion: "2026.10.25.10",
       description: "Version bump — repo-wide republish; no schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.25.1",
+      description: "Time limits and cancellation for all requests: defaulted " +
+        "httpTimeoutMs and serviceTimeoutMs global args; wsTimeoutMs gains " +
+        "a maximum of 2147483647. No data migration.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -436,8 +555,9 @@ export const model = {
           firstTs: z.string().optional(),
           lastTs: z.string().optional(),
           error: z.string().optional().describe(
-            "Set when this entity's statistics fetch failed; its samples " +
-              "are skipped but the fan-out continues for the rest",
+            "Set when this entity's statistics fetch failed or its /states " +
+              "read timed out; its samples are skipped but the fan-out " +
+              "continues for the rest",
           ),
         })),
         totalSamples: z.number(),
@@ -462,7 +582,13 @@ export const model = {
       execute: async (args, context) => {
         const { host, token, protocol } = context.globalArgs;
 
-        const states = await haFetch(host, token, "/states", protocol);
+        const states = await haFetch(
+          host,
+          token,
+          "/states",
+          protocol,
+          httpDeadline(context),
+        );
 
         let entities = states.map((s) => ({
           entityId: s.entity_id,
@@ -509,6 +635,7 @@ export const model = {
           token,
           `/states/${encodeURIComponent(entityId)}`,
           protocol,
+          httpDeadline(context),
         );
 
         await context.writeResource("entity-state", "entity-state", {
@@ -526,7 +653,9 @@ export const model = {
 
     "call-service": {
       description:
-        "Call a Home Assistant service (e.g., light.turn_on, switch.toggle)",
+        "Call a Home Assistant service (e.g., light.turn_on, switch.toggle). " +
+        "Waits up to serviceTimeoutMs (global argument, default 600000); " +
+        "raise it for long services such as update.install.",
       arguments: z.object({
         domain: z.string().describe(
           "Service domain (e.g., light, switch, automation, input_boolean)",
@@ -560,6 +689,7 @@ export const model = {
             encodeURIComponent(service)
           }`,
           protocol,
+          serviceDeadline(context),
           {
             method: "POST",
             body: JSON.stringify(serviceData),
@@ -588,7 +718,13 @@ export const model = {
       execute: async (args, context) => {
         const { host, token, protocol } = context.globalArgs;
 
-        const services = await haFetch(host, token, "/services", protocol);
+        const services = await haFetch(
+          host,
+          token,
+          "/services",
+          protocol,
+          httpDeadline(context),
+        );
 
         let domains = services.map((s) => ({
           domain: s.domain,
@@ -617,7 +753,13 @@ export const model = {
       execute: async (args, context) => {
         const { host, token, protocol } = context.globalArgs;
 
-        const states = await haFetch(host, token, "/states", protocol);
+        const states = await haFetch(
+          host,
+          token,
+          "/states",
+          protocol,
+          httpDeadline(context),
+        );
         let automations = states
           .filter((s) => s.entity_id.startsWith("automation."))
           .map((s) => ({
@@ -664,6 +806,7 @@ export const model = {
           token,
           `/config/automation/config/${encodeURIComponent(automationId)}`,
           protocol,
+          httpDeadline(context),
         );
 
         await context.writeResource("service-result", "automation-config", {
@@ -700,7 +843,13 @@ export const model = {
         }?filter_entity_id=${encodeURIComponent(entityId)}&end_time=${
           encodeURIComponent(endTime)
         }&minimal_response&no_attributes`;
-        const result = await haFetch(host, token, path, protocol);
+        const result = await haFetch(
+          host,
+          token,
+          path,
+          protocol,
+          httpDeadline(context),
+        );
 
         const series = Array.isArray(result) && result.length > 0
           ? result[0]
@@ -754,7 +903,8 @@ export const model = {
         const { host, token, protocol } = context.globalArgs;
         const { statisticId, startTime, endTime } = args;
         const period = args.period || "hour";
-        const timeoutMs = context.globalArgs.wsTimeoutMs ?? 60000;
+        const timeoutMs = context.globalArgs.wsTimeoutMs ??
+          DEFAULT_WS_TIMEOUT_MS;
 
         const points = await fetchStatistics(
           host,
@@ -766,6 +916,7 @@ export const model = {
           period,
           timeoutMs,
           context.logger,
+          context.signal,
         );
 
         const header = "start,end,mean,min,max,last_reset,state,sum";
@@ -826,7 +977,8 @@ export const model = {
         const aggregator = args.aggregator || "mean";
         const vmUrl = args.vmUrl || "http://203.0.113.10:8428";
         const instance = args.instance || "203.0.113.10:8123";
-        const timeoutMs = context.globalArgs.wsTimeoutMs ?? 60000;
+        const timeoutMs = context.globalArgs.wsTimeoutMs ??
+          DEFAULT_WS_TIMEOUT_MS;
 
         const lines: string[] = [];
         const summaries: Array<Record<string, unknown>> = [];
@@ -851,8 +1003,12 @@ export const model = {
               period,
               timeoutMs,
               context.logger,
+              context.signal,
             );
           } catch (e) {
+            if (context.signal?.aborted) {
+              throw new DeadlineError("backfill-to-vm cancelled");
+            }
             const message = redactToken(e, token);
             context.logger?.warning?.(
               `backfill-to-vm: statistics fetch failed for ${ent.entityId}: ${message}`,
@@ -873,8 +1029,26 @@ export const model = {
               token,
               `/states/${encodeURIComponent(ent.entityId)}`,
               protocol,
+              httpDeadline(context),
             );
-          } catch {
+          } catch (e) {
+            if (context.signal?.aborted) {
+              throw new DeadlineError("backfill-to-vm cancelled");
+            }
+            if (e instanceof DeadlineError) {
+              // friendly_name is a VictoriaMetrics label: importing without
+              // it would write this history to a different series.
+              context.logger?.warning?.(
+                `backfill-to-vm: skipped ${ent.entityId}: ${e.message}`,
+              );
+              summaries.push({
+                entityId: ent.entityId,
+                metricName: ent.metricName,
+                points: 0,
+                error: e.message,
+              });
+              continue;
+            }
             stateResp = {};
           }
           const stateAttrs =
@@ -923,17 +1097,29 @@ export const model = {
 
         if (lines.length > 0) {
           const body = lines.join("\n") + "\n";
-          const resp = await fetch(`${vmUrl}/api/v1/import`, {
-            method: "POST",
-            headers: { "Content-Type": "application/x-ndjson" },
-            body,
-          });
-          if (!resp.ok) {
-            const text = await resp.text();
-            throw new Error(
-              redactToken(`VM import failed: ${resp.status} - ${text}`, token),
-            );
-          }
+          await withDeadline(
+            "VM import",
+            httpDeadline(context),
+            async (signal) => {
+              const resp = await fetch(`${vmUrl}/api/v1/import`, {
+                method: "POST",
+                headers: { "Content-Type": "application/x-ndjson" },
+                body,
+                signal,
+              });
+              if (!resp.ok) {
+                const text = await resp.text();
+                throw new Error(
+                  redactToken(
+                    `VM import failed: ${resp.status} - ${text}`,
+                    token,
+                  ),
+                );
+              }
+            },
+            ". VictoriaMetrics may have accepted some or all samples; check " +
+              "it before you run the import again",
+          );
         }
 
         await context.writeResource("backfill-report", "backfill", {
@@ -969,6 +1155,7 @@ export const model = {
           token,
           `/config/automation/config/${encodeURIComponent(automationId)}`,
           protocol,
+          httpDeadline(context),
           {
             method: "POST",
             body: JSON.stringify(config),

@@ -1,5 +1,35 @@
 # Changelog
 
+## 2026.12.25.1
+
+### Fixed
+
+- REST requests and the `backfill-to-vm` VictoriaMetrics import now have a time
+  limit, which also covers reading the response body. Before, a server that
+  accepted a connection and did not answer could block a method with no end
+  (#322).
+- All requests, the WebSocket ones included, now stop when the run is cancelled
+  or its `--timeout` passes. A cancelled `backfill-to-vm` stops at once and does
+  not start the import.
+
+### Added
+
+- Global argument `httpTimeoutMs` (default `60000`): REST reads,
+  `update-automation` and the VictoriaMetrics import.
+- Global argument `serviceTimeoutMs` (default `600000`): `call-service`.
+
+### Changed
+
+- REST reads and VictoriaMetrics imports that need more than 60 s now fail:
+  raise `httpTimeoutMs`. Service calls that need more than 10 minutes now fail:
+  raise `serviceTimeoutMs`.
+- `backfill-to-vm`: when the `/states` read of an entity times out, the entity
+  gets an `error` and its samples are skipped. Importing them without the
+  friendly name would write a different series.
+- The WebSocket timeout error now names `wsTimeoutMs` and its value.
+- `wsTimeoutMs` now has a maximum of `2147483647`. A larger value is rejected;
+  before, it made every WebSocket request time out at once.
+
 ## 2026.10.25.10
 
 - Repo-wide republish; no functional change.
