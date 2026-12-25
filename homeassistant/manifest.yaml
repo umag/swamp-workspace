@@ -1,18 +1,21 @@
 manifestVersion: 1
 name: "@magistr/homeassistant"
-version: "2026.12.25.1"
+version: "2026.12.25.2"
 license: MIT
 description: |
   Home Assistant integration for swamp — query entity states, call services,
-  list and update automations, and fetch history and long-term sensor
-  statistics over the REST and WebSocket APIs.
+  list and update automations, fetch history and long-term sensor statistics,
+  read the registries, repairs, error log and Zigbee network, and organise
+  devices and entities over the REST and WebSocket APIs.
 
   Model:
   - `@magistr/homeassistant` — `list-entities`, `get-state`, `call-service`,
     `list-services`, `list-automations`, `get-automation-config`,
     `update-automation`, `get-history` (JSON + CSV), `get-statistics`
-    (long-term WebSocket aggregates), and `backfill-to-vm` (bulk-import HA
-    statistics into VictoriaMetrics).
+    (long-term WebSocket aggregates), `backfill-to-vm` (bulk-import HA
+    statistics into VictoriaMetrics), `render-template`, `get-error-log`,
+    `list-repairs`, `list-registry`, `zha-network-info`, `zha-devices`,
+    `assign-rooms`, `rename-entities`, and `set-integration-polling`.
 
   Authenticates with a long-lived access token, supports http/https, and
   writes typed resources for every method so results are queryable as swamp
