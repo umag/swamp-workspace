@@ -7,27 +7,31 @@ all written back as typed, queryable swamp resources.
 
 ## Configuration
 
-The model takes four global arguments. Store the long-lived access token in a
+The model takes six global arguments. Store the long-lived access token in a
 vault and reference it; never inline the token.
 
 ```yaml
 type: "@magistr/homeassistant"
-typeVersion: 2026.05.25.1
+typeVersion: 2026.12.25.1
 name: home
 globalArguments:
   host: "homeassistant.example.com"
   token: "${{ vault.get(home-assistant, HA_TOKEN) }}"
   protocol: "https"
   wsTimeoutMs: 60000
+  httpTimeoutMs: 60000
+  serviceTimeoutMs: 600000
 methods: {}
 ```
 
-| Argument      | Required | Description                                                       |
-| ------------- | -------- | ----------------------------------------------------------------- |
-| `host`        | yes      | Host (e.g. `homeassistant.example.com` or an IP)                  |
-| `token`       | yes      | Long-lived access token (use a vault reference; marked sensitive) |
-| `protocol`    | no       | `http` or `https` (default `https`)                               |
-| `wsTimeoutMs` | no       | WebSocket statistics request timeout in ms (default `60000`)      |
+| Argument           | Required | Description                                                                                          |
+| ------------------ | -------- | ---------------------------------------------------------------------------------------------------- |
+| `host`             | yes      | Host (e.g. `homeassistant.example.com` or an IP)                                                     |
+| `token`            | yes      | Long-lived access token (use a vault reference; marked sensitive)                                    |
+| `protocol`         | no       | `http` or `https` (default `https`)                                                                  |
+| `wsTimeoutMs`      | no       | WebSocket statistics request timeout in ms (default `60000`)                                         |
+| `httpTimeoutMs`    | no       | Limit in ms for each REST read, `update-automation` and the VictoriaMetrics import (default `60000`) |
+| `serviceTimeoutMs` | no       | Limit in ms for `call-service` (default `600000`)                                                    |
 
 Create the vault and store the token:
 
@@ -78,6 +82,31 @@ Every method writes a typed resource, so results can be inspected with
 `get-history` method emits both a structured `history` resource and a
 `history-csv` resource ready for export.
 
+## Time limits
+
+Every request stops at its limit or when the run is cancelled (Ctrl+C,
+`--timeout`). The error names the argument to raise.
+
+| Request                                                     | Limit              |
+| ----------------------------------------------------------- | ------------------ |
+| `call-service`                                              | `serviceTimeoutMs` |
+| `get-statistics`, statistics reads in `backfill-to-vm`      | `wsTimeoutMs`      |
+| All other methods, `/states` and import in `backfill-to-vm` | `httpTimeoutMs`    |
+
+Home Assistant answers a service call only when the service ends. For a long
+service such as `update.install`, set `serviceTimeoutMs` above its longest
+expected time, for example `3600000` (1 hour):
+
+```bash
+swamp model method run home call-service \
+  --input domain=update --input service=install \
+  --input entityId=update.home_assistant_core_update
+```
+
+Requests are never retried. After `call-service` or `update-automation` times
+out or is cancelled, Home Assistant may still complete the request: check the
+state before you run it again.
+
 ## Backfill to VictoriaMetrics
 
 `backfill-to-vm` pulls long-term statistics for a list of entities and bulk
@@ -89,8 +118,19 @@ defaults to a documentation-only placeholder such as
 A per-entity statistics fetch failure (bad statistic id, transient WS drop, auth
 hiccup) no longer aborts the whole batch: that entity's `backfill-report`
 summary carries a redacted `error` string and `0` points, while every other
-entity is still imported normally. Re-running is safe — inspect
-`entities[].error` to see which ids need attention.
+entity is still imported normally. When the run wrote a `backfill-report`,
+inspect `entities[].error` to see which ids need attention and run those again.
+
+An entity whose `/states` read times out is skipped in the same way, because its
+friendly name is a VictoriaMetrics label: raise `httpTimeoutMs` and run those
+entities again. Limits apply to each request, so an unresponsive server can take
+up to `wsTimeoutMs` + `httpTimeoutMs` per entity. Cancelling the run stops the
+whole backfill.
+
+A cancelled run, or an import that times out, writes no `backfill-report`. If
+the import had already started, VictoriaMetrics may have accepted some or all of
+the samples: check it before you run the import again. After a timeout, raise
+`httpTimeoutMs`, or import fewer entities or a shorter range.
 
 ## License
 

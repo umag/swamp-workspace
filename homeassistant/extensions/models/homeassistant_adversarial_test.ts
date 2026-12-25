@@ -924,3 +924,340 @@ Deno.test("fixtures-secret-scan: sanity — the scanner actually detects an inje
     "sanity: scanner must flag a high-entropy shape",
   );
 });
+
+// =============================================================================
+// Time limits and cancellation (#322)
+// =============================================================================
+
+/** A server that accepts the request and never answers. Real fetch rejects
+ * with the signal's reason on abort, so the route does the same. */
+function noAnswer(req: Request): Promise<Response> {
+  return new Promise((_, reject) => {
+    if (req.signal.aborted) return reject(req.signal.reason);
+    req.signal.addEventListener("abort", () => reject(req.signal.reason));
+  });
+}
+
+/** A server that sends headers and a partial body, then stalls. A hand-built
+ * Response is not tied to the fetch signal, so the stream errors explicitly. */
+function stalledBody(status: number): Route {
+  return (req) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("["));
+          req.signal.addEventListener(
+            "abort",
+            () => controller.error(req.signal.reason),
+          );
+        },
+      }),
+      { status },
+    );
+}
+
+const REST_CASES: Array<
+  {
+    method: string;
+    args: Record<string, unknown>;
+    setting: "httpTimeoutMs" | "serviceTimeoutMs";
+    post: boolean;
+  }
+> = [
+  { method: "list-entities", args: {}, setting: "httpTimeoutMs", post: false },
+  {
+    method: "get-state",
+    args: { entityId: "light.x" },
+    setting: "httpTimeoutMs",
+    post: false,
+  },
+  {
+    method: "call-service",
+    args: { domain: "update", service: "install" },
+    setting: "serviceTimeoutMs",
+    post: true,
+  },
+  { method: "list-services", args: {}, setting: "httpTimeoutMs", post: false },
+  {
+    method: "list-automations",
+    args: {},
+    setting: "httpTimeoutMs",
+    post: false,
+  },
+  {
+    method: "get-automation-config",
+    args: { automationId: "1" },
+    setting: "httpTimeoutMs",
+    post: false,
+  },
+  {
+    method: "get-history",
+    args: {
+      entityId: "sensor.x",
+      startTime: "2026-01-01T00:00:00Z",
+      endTime: "2026-01-02T00:00:00Z",
+    },
+    setting: "httpTimeoutMs",
+    post: false,
+  },
+  {
+    method: "update-automation",
+    args: { automationId: "1", config: {} },
+    setting: "httpTimeoutMs",
+    post: true,
+  },
+];
+
+const HA_NOTE = "Home Assistant may still complete the request";
+
+/** Run `fn`, which must reject, and return the error. */
+async function rejection(fn: () => Promise<unknown>): Promise<Error> {
+  const e = await assertRejects(fn);
+  assert(e instanceof Error);
+  return e;
+}
+
+function assertNoToken(e: Error) {
+  assert(!Deno.inspect(e).includes(FAKE_TOKEN), "token leaked into the error");
+}
+
+for (
+  const [stall, route] of [
+    ["no answer", noAnswer],
+    ["stalled 200 body", stalledBody(200)],
+    ["stalled 500 body", stalledBody(500)],
+  ] as Array<[string, Route]>
+) {
+  Deno.test({
+    name:
+      `#322: every REST method rejects at its own configured limit — ${stall}`,
+    sanitizeOps: true,
+    fn: async () => {
+      for (const c of REST_CASES) {
+        // The other limit is long: the test hangs if the wrong one is used.
+        const { ctx, written } = makeCtx({
+          ...GLOBAL_ARGS,
+          httpTimeoutMs: 600_000,
+          serviceTimeoutMs: 600_000,
+          [c.setting]: 20,
+        });
+        await withFetchStub([route], async (calls) => {
+          const e = await rejection(() => run(c.method, c.args, ctx));
+          assert(
+            e.message.includes(
+              `timed out after 0.02s (limit: ${c.setting}=20)`,
+            ),
+            `${c.method}: ${e.message}`,
+          );
+          assertEquals(e.message.includes(HA_NOTE), c.post, c.method);
+          assertEquals(e.cause, undefined);
+          assertEquals(calls.length, 1, `${c.method} must never retry`);
+        });
+        assertEquals(written.length, 0);
+      }
+    },
+  });
+
+  Deno.test({
+    name: `#322: context.signal cancels every REST method — ${stall}`,
+    sanitizeOps: true,
+    fn: async () => {
+      for (const c of REST_CASES) {
+        const { ctx } = makeCtx();
+        const ac = new AbortController();
+        await withFetchStub([route], async (calls) => {
+          const pending = rejection(() =>
+            run(c.method, c.args, { ...ctx, signal: ac.signal })
+          );
+          while (calls.length === 0) await Promise.resolve();
+          ac.abort(new Error(`stop ${FAKE_TOKEN}`));
+          const e = await pending;
+          assert(e.message.includes(" cancelled"), `${c.method}: ${e.message}`);
+          assertEquals(e.message.includes(HA_NOTE), c.post, c.method);
+          assertNoToken(e);
+        });
+      }
+    },
+  });
+}
+
+Deno.test("#322: an already-aborted context.signal sends no request and claims no side effect", async () => {
+  const { ctx } = makeCtx();
+  const signal = AbortSignal.abort(new Error(FAKE_TOKEN));
+  await withFetchStub([noAnswer], async (calls) => {
+    for (const c of REST_CASES) {
+      const e = await rejection(() =>
+        run(c.method, c.args, { ...ctx, signal })
+      );
+      assert(e.message.endsWith(" cancelled"), `${c.method}: ${e.message}`);
+      assertNoToken(e);
+    }
+    assertEquals(calls.length, 0);
+  });
+});
+
+Deno.test("#322: a token inside the request path is redacted in the timeout error", async () => {
+  const { ctx } = makeCtx({ ...GLOBAL_ARGS, httpTimeoutMs: 20 });
+  await withFetchStub([noAnswer], async () => {
+    const e = await rejection(() =>
+      run("get-state", { entityId: FAKE_TOKEN }, ctx)
+    );
+    assert(e.message.includes("/states/<redacted> timed out"), e.message);
+    assertNoToken(e);
+  });
+});
+
+Deno.test("#322: defaults — reads stop at 60s, call-service is still waiting then and stops at 600s", async () => {
+  using time = new FakeTime();
+  const { ctx } = makeCtx();
+  await withFetchStub([noAnswer], async () => {
+    let serviceSettled = false;
+    const read = rejection(() => run("list-entities", {}, ctx));
+    const service = rejection(() =>
+      run("call-service", { domain: "update", service: "install" }, ctx)
+    ).finally(() => serviceSettled = true);
+    await time.tickAsync(60_000);
+    assert(
+      (await read).message.includes(
+        "timed out after 60s (limit: httpTimeoutMs=60000)",
+      ),
+    );
+    await time.tickAsync(539_999);
+    // Give a wrongly early rejection time to surface.
+    for (let i = 0; i < 50; i++) await Promise.resolve();
+    assertEquals(serviceSettled, false);
+    await time.tickAsync(1);
+    assert(
+      (await service).message.includes(
+        "timed out after 600s (limit: serviceTimeoutMs=600000)",
+      ),
+    );
+  });
+});
+
+Deno.test("#322: the timer is cleared after success and after an HTTP error", async () => {
+  const original = globalThis.clearTimeout;
+  let cleared = 0;
+  globalThis.clearTimeout = (id) => {
+    cleared++;
+    original(id);
+  };
+  try {
+    const { ctx } = makeCtx();
+    await withOneResponse([], 200, () => run("list-entities", {}, ctx));
+    assertEquals(cleared, 1);
+    await withOneResponse(
+      {},
+      500,
+      () => rejection(() => run("list-entities", {}, ctx)),
+    );
+    assertEquals(cleared, 2);
+  } finally {
+    globalThis.clearTimeout = original;
+  }
+});
+
+Deno.test("#322: timeout arguments reject 0, fractions and values setTimeout cannot hold", () => {
+  for (const name of ["httpTimeoutMs", "serviceTimeoutMs", "wsTimeoutMs"]) {
+    const ok = (v: number) =>
+      model.globalArguments.safeParse({ ...GLOBAL_ARGS, [name]: v }).success;
+    assert(ok(2_147_483_647), name);
+    for (const bad of [0, 1.5, 2_147_483_648]) assert(!ok(bad), name);
+  }
+  const defaults = model.globalArguments.parse(GLOBAL_ARGS);
+  assertEquals(defaults.httpTimeoutMs, 60_000);
+  assertEquals(defaults.serviceTimeoutMs, 600_000);
+});
+
+Deno.test("#322: context.signal cancels a waiting WebSocket request; an already-aborted signal opens no socket", async () => {
+  const { ctx } = makeCtx();
+  await withWebSocketStub(
+    [AUTH_REQUIRED, { kind: "none" }],
+    async (sockets) => {
+      const ac = new AbortController();
+      const pending = rejection(() =>
+        run("get-statistics", statisticsArgs(), { ...ctx, signal: ac.signal })
+      );
+      while (sockets.length === 0) await Promise.resolve();
+      let closed = 0;
+      sockets[0].close = () => {
+        closed++;
+      };
+      ac.abort(new Error(FAKE_TOKEN));
+      const e = await pending;
+      assertEquals(e.message, "WebSocket request cancelled");
+      assertEquals(closed, 1, "cancelling must close the socket");
+      assertNoToken(e);
+
+      const early = await rejection(() =>
+        run("get-statistics", statisticsArgs(), { ...ctx, signal: ac.signal })
+      );
+      assertEquals(early.message, "WebSocket request cancelled");
+      assertEquals(sockets.length, 1);
+    },
+  );
+});
+
+Deno.test("#322: fetchStatistics clears its timer and removes its abort listener on every settle path", async () => {
+  const settlePaths: Record<string, WSStep[]> = {
+    result: [
+      AUTH_REQUIRED,
+      AUTH_OK,
+      msg({ id: 1, type: "result", success: true, result: {} }),
+    ],
+    failure: [
+      AUTH_REQUIRED,
+      AUTH_OK,
+      msg({ id: 1, type: "result", success: false, error: {} }),
+    ],
+    authInvalid: [msg({ type: "auth_invalid", message: "no" })],
+    nonJson: [{ kind: "raw", data: "nope" }],
+    error: [{ kind: "error", message: "boom" }],
+    close: [{ kind: "close" }],
+    timeout: [{ kind: "none" }],
+    abort: [{ kind: "none" }],
+  };
+  const messages: Record<string, string> = {};
+  const originalClear = globalThis.clearTimeout;
+  for (const [name, steps] of Object.entries(settlePaths)) {
+    const ac = new AbortController();
+    const { signal } = ac;
+    let listeners = 0;
+    let cleared = 0;
+    const add = signal.addEventListener.bind(signal);
+    const remove = signal.removeEventListener.bind(signal);
+    signal.addEventListener = (...a: Parameters<typeof add>) => {
+      listeners++;
+      add(...a);
+    };
+    signal.removeEventListener = (...a: Parameters<typeof remove>) => {
+      listeners--;
+      remove(...a);
+    };
+    const { ctx } = makeCtx({ ...GLOBAL_ARGS, wsTimeoutMs: 20 });
+    globalThis.clearTimeout = (id) => {
+      cleared++;
+      originalClear(id);
+    };
+    try {
+      await withWebSocketStub(steps, async () => {
+        const pending = run("get-statistics", statisticsArgs(), {
+          ...ctx,
+          signal,
+        }).catch((e) => messages[name] = e.message);
+        assertEquals(listeners, 1, `${name}: listener attached`);
+        if (name === "abort") ac.abort();
+        await pending;
+      });
+    } finally {
+      globalThis.clearTimeout = originalClear;
+    }
+    assertEquals(listeners, 0, `${name}: listener removed`);
+    assertEquals(cleared, 1, `${name}: timer cleared`);
+  }
+  assertEquals(
+    messages.timeout,
+    "WebSocket timeout after 0.02s (limit: wsTimeoutMs=20)",
+  );
+  assertEquals(messages.abort, "WebSocket request cancelled");
+});
