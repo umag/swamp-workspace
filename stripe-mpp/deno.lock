@@ -5,8 +5,9 @@
     "jsr:@std/internal@^1.0.12": "1.0.14",
     "npm:@modelcontextprotocol/sdk@1.32.1": "1.32.1_zod@4.6.7",
     "npm:fast-check@4.8.0": "4.8.0",
-    "npm:mppx@0.22.14": "0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14",
-    "npm:mppx@0.23.5": "0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14",
+    "npm:mppx@0.22.14": "0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
+    "npm:mppx@0.23.5": "0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
+    "npm:mppx@0.24.2": "0.24.2_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
     "npm:stripe@23.3.0-beta.1": "23.3.0-beta.1",
     "npm:stripe@23.5.0-beta.2": "23.5.0-beta.2",
     "npm:zod@4": "4.6.7"
@@ -412,7 +413,7 @@
         "mime-db"
       ]
     },
-    "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14": {
+    "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15": {
       "integrity": "sha512-kUjOPu+LVUnBGCPLDCM1+cjyBDbrQwVuobyVwGa6A+RSGNWa9RM/KTgvyTNOsokp7Weg85LayB2+roSuSUtc2Q==",
       "dependencies": [
         "@modelcontextprotocol/sdk",
@@ -420,7 +421,7 @@
         "hono",
         "ox@0.14.65_zod@4.6.7",
         "structured-headers@2.1.0",
-        "viem@2.58.14_mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_express@5.3.0_hono@4.13.23_zod@4.6.7",
+        "viem@2.58.15_mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_express@5.3.0_hono@4.13.23",
         "zod"
       ],
       "optionalPeers": [
@@ -430,13 +431,27 @@
       ],
       "bin": true
     },
-    "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14": {
+    "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15": {
       "integrity": "sha512-n0kSeS86lX9Iz7mToVmQLZcQb2ELiEF2o/mdGAmBltH28mbi0ena3v4R75g//O81iWF730bxSBHP1FivTLfHug==",
       "dependencies": [
         "@modelcontextprotocol/sdk",
         "ox@0.14.65_zod@4.6.7",
         "structured-headers@2.1.1",
-        "viem@2.58.14_mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_zod@4.6.7",
+        "viem@2.58.15_mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1",
+        "zod"
+      ],
+      "optionalPeers": [
+        "@modelcontextprotocol/sdk"
+      ],
+      "bin": true
+    },
+    "mppx@0.24.2_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15": {
+      "integrity": "sha512-ml16BAN5oW6a5uE48jSbjcV/A99kFE5LLoIZRgeBAFjtYbCadkXV7QrPGNbggBlc9sT0hquCxmeQHHtttlXueA==",
+      "dependencies": [
+        "@modelcontextprotocol/sdk",
+        "ox@0.14.65_zod@4.6.7",
+        "structured-headers@2.1.1",
+        "viem@2.58.15_mppx@0.24.2_@modelcontextprotocol+sdk@1.32.1",
         "zod"
       ],
       "optionalPeers": [
@@ -484,8 +499,8 @@
         "eventemitter3"
       ]
     },
-    "ox@0.16.7": {
-      "integrity": "sha512-jBxtEv+XdXahtWG9J2Rb+kgqFixNY/d2WahAfOhqrMLQ59x9AazQkq8bsV3JbvY0YCiQIzHWiKS6pYn3tPKqyw==",
+    "ox@0.16.9": {
+      "integrity": "sha512-uJ2EawUnUfoa3D1asTyMX3Q2lxyY8yn43Vxq6Ch1c46OUrgpRdQt109so/uIDA6uXJbcUPnHjx2A7W22mMBT9g==",
       "dependencies": [
         "@adraffy/ens-normalize",
         "@noble/ciphers",
@@ -494,6 +509,7 @@
         "@noble/post-quantum",
         "@scure/bip32",
         "@scure/bip39",
+        "abitype",
         "eventemitter3"
       ]
     },
@@ -659,8 +675,8 @@
     "vary@1.1.2": {
       "integrity": "sha512-BNGbWLfd0eUPabhkXUVm0j8uuvREyTh5ovRa/dyow/BqAbZJyC+5fU+IzQOzmAKzYqYRAISoRhdQr3eIZ/PXqg=="
     },
-    "viem@2.58.14_mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_express@5.3.0_hono@4.13.23_zod@4.6.7": {
-      "integrity": "sha512-yPGwlHuYBa1cSAURpQ8wIvShpCkp3fvpoOHqk+WmoeS0xopckS9Jzu2GnJGeirD9v/rFw8Aro+v73+msz4RlMA==",
+    "viem@2.58.15_mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_express@5.3.0_hono@4.13.23": {
+      "integrity": "sha512-BJdchHq35RnEjJ6dkjzPQonh55do+Xa3GST77ZZKNhzuu6UEKAvir95ApNc94WQzJ8+Rv5KT6CeYWMcSkSXE4g==",
       "dependencies": [
         "@noble/curves",
         "@noble/hashes",
@@ -668,16 +684,16 @@
         "@scure/bip39",
         "abitype",
         "isows",
-        "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14",
-        "ox@0.16.7",
+        "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
+        "ox@0.16.9",
         "ws"
       ],
       "optionalPeers": [
-        "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14"
+        "mppx@0.22.14_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15"
       ]
     },
-    "viem@2.58.14_mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_zod@4.6.7": {
-      "integrity": "sha512-yPGwlHuYBa1cSAURpQ8wIvShpCkp3fvpoOHqk+WmoeS0xopckS9Jzu2GnJGeirD9v/rFw8Aro+v73+msz4RlMA==",
+    "viem@2.58.15_mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1": {
+      "integrity": "sha512-BJdchHq35RnEjJ6dkjzPQonh55do+Xa3GST77ZZKNhzuu6UEKAvir95ApNc94WQzJ8+Rv5KT6CeYWMcSkSXE4g==",
       "dependencies": [
         "@noble/curves",
         "@noble/hashes",
@@ -685,12 +701,29 @@
         "@scure/bip39",
         "abitype",
         "isows",
-        "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14",
-        "ox@0.16.7",
+        "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
+        "ox@0.16.9",
         "ws"
       ],
       "optionalPeers": [
-        "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.14"
+        "mppx@0.23.5_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15"
+      ]
+    },
+    "viem@2.58.15_mppx@0.24.2_@modelcontextprotocol+sdk@1.32.1": {
+      "integrity": "sha512-BJdchHq35RnEjJ6dkjzPQonh55do+Xa3GST77ZZKNhzuu6UEKAvir95ApNc94WQzJ8+Rv5KT6CeYWMcSkSXE4g==",
+      "dependencies": [
+        "@noble/curves",
+        "@noble/hashes",
+        "@scure/bip32",
+        "@scure/bip39",
+        "abitype",
+        "isows",
+        "mppx@0.24.2_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15",
+        "ox@0.16.9",
+        "ws"
+      ],
+      "optionalPeers": [
+        "mppx@0.24.2_@modelcontextprotocol+sdk@1.32.1_viem@2.58.15"
       ]
     },
     "which@2.0.2": {

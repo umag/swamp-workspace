@@ -19,7 +19,7 @@ import {
   assertRejects,
   assertThrows,
 } from "jsr:@std/assert@1";
-import { Challenge, Credential } from "npm:mppx@0.23.5";
+import { Challenge, Credential } from "npm:mppx@0.24.2";
 import {
   amountExceeds,
   assertUrlPolicy,
