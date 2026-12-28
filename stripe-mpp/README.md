@@ -7,7 +7,7 @@ Payment Tokens (SPTs)**; the Tempo/crypto method is deferred.
 
 Built reuse-first:
 
-- [`mppx@0.23.5`](https://github.com/wevm/mppx) — the reference MPP protocol
+- [`mppx@0.24.2`](https://github.com/wevm/mppx) — the reference MPP protocol
   library (challenge codec, HMAC-bound challenge ids, credential envelope,
   receipts; server primitives)
 - `stripe@23.5.0-beta.2` (public-preview channel) — typed SPT lifecycle

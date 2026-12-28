@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026.12.28.1
+
+### Changed
+
+- Dependency bump: `mppx` `0.23.5` -> `0.24.2` (clears release-watch drift
+  #325). No schema change. Upstream 0.24.0 removes the `mppx/mcp-sdk/*`
+  subpaths, the `session` exports and pre-deprecated server options (Tempo,
+  session and MCP only; not used here); 0.24.1 compares hex currency/recipient
+  case-insensitively when binding a Credential to its route. The server `stripe`
+  namespace no longer exposes `charge()`; the same SPT charge method is now
+  `stripe.spt()` (the method's wire name/intent stay `stripe`/`charge`), so the
+  model and contract tests call `stripeServer.spt(...)`.
+
 ## 2026.12.21.1
 
 ### Changed

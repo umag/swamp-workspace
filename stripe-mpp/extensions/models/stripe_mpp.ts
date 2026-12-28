@@ -39,8 +39,8 @@
  * @module
  */
 import { z } from "npm:zod@4";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.23.5";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.23.5/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.24.2";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.24.2/server";
 import Stripe from "npm:stripe@23.5.0-beta.2";
 // BUNDLE RESOLUTION ONLY — not used by this model's code paths.
 // mppx declares @modelcontextprotocol/sdk as an OPTIONAL peer and reaches for
@@ -1026,7 +1026,7 @@ async function retrievePaymentIntent(
  * grant, spend by reference) + full seller API. */
 export const model = {
   type: "@magistr/stripe-mpp",
-  version: "2026.12.21.1",
+  version: "2026.12.28.1",
   upgrades: [
     {
       toVersion: "2026.09.19.2",
@@ -1128,6 +1128,11 @@ export const model = {
       toVersion: "2026.12.21.1",
       description:
         "Dependency bump: mppx 0.22.14 -> 0.23.5, stripe 23.3.0-beta.1 -> 23.5.0-beta.2; no schema change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.28.1",
+      description: "Dependency bump: mppx 0.23.5 -> 0.24.2; no schema change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1564,7 +1569,7 @@ export const model = {
         }
         const server = Mppx.create({
           methods: [
-            stripeServer.charge({
+            stripeServer.spt({
               secretKey: g.secretKey,
               networkId,
               paymentMethodTypes: g.paymentMethodTypes,

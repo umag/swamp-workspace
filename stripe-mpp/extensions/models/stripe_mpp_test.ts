@@ -1,5 +1,5 @@
 /**
- * Contract tests pinning mppx@0.23.5behavior to the MPP specs:
+ * Contract tests pinning mppx@0.24.2 behavior to the MPP specs:
  *  - draft-ryan-httpauth-payment-01 (the "Payment" HTTP auth scheme)
  *  - mpp-specs draft-stripe-charge-00 (the stripe charge method)
  *
@@ -17,8 +17,8 @@ import {
   assertNotEquals,
   assertRejects,
 } from "jsr:@std/assert@1";
-import { Challenge, Credential, Receipt } from "npm:mppx@0.23.5";
-import { Mppx, stripe as stripeServer } from "npm:mppx@0.23.5/server";
+import { Challenge, Credential, Receipt } from "npm:mppx@0.24.2";
+import { Mppx, stripe as stripeServer } from "npm:mppx@0.24.2/server";
 
 // ---------------------------------------------------------------------------
 // Spec fixtures (draft-stripe-charge-00 §request / §credential)
@@ -225,7 +225,7 @@ Deno.test("golden: serialized wire bytes are byte-exact for the pinned mppx", ()
 Deno.test("server: stripe.charge emits a spec-compliant 402 challenge", async () => {
   const mppx = Mppx.create({
     methods: [
-      stripeServer.charge({
+      stripeServer.spt({
         secretKey: "sk_test_offline_dummy",
         networkId: "profile_test_fixture",
         paymentMethodTypes: ["card", "link"],
@@ -336,7 +336,7 @@ for (const [currency, floor] of Object.entries(MIN_CHARGE_SAMPLE)) {
       const offerAt = (amount: string) => {
         const mppx = Mppx.create({
           methods: [
-            stripeServer.charge({
+            stripeServer.spt({
               secretKey: "sk_test_offline_dummy",
               networkId: "profile_test_fixture",
               paymentMethodTypes: ["card"],
