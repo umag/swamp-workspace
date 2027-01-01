@@ -1,0 +1,26 @@
+[
+  {
+    "query": "Do a syntopical reading of these five papers on consensus",
+    "should_trigger": true
+  },
+  {
+    "query": "Where do these three books disagree about deliberate practice?",
+    "should_trigger": true
+  },
+  {
+    "query": "Сделай синтопическое чтение по вопросу ипотека или аренда",
+    "should_trigger": true
+  },
+  {
+    "query": "Compare what these authors say about monoliths, with quotes",
+    "should_trigger": true
+  },
+  {
+    "query": "Сравни источники и покажи, в чём авторы расходятся",
+    "should_trigger": true
+  },
+  { "query": "Summarise this one article for me", "should_trigger": false },
+  { "query": "What year was Raft published?", "should_trigger": false },
+  { "query": "Convert this EPUB to PDF", "should_trigger": false },
+  { "query": "Review my pull request for bugs", "should_trigger": false }
+]
