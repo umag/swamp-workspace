@@ -1,5 +1,17 @@
 # Changelog
 
+## 2027.01.01.1
+
+### Changed
+
+- `tdd` skill: shorter. Context helpers, injected clients and extracted
+  functions moved to `references/test-patterns.md`; added a `withMockedFetch`
+  example. No model change.
+
+### Fixed
+
+- `tdd` skill: imports use the current `@swamp-club/swamp-testing` package name.
+
 ## 2026.10.25.10
 
 - Repo-wide republish; no functional change.

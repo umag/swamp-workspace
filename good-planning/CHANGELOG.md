@@ -1,5 +1,12 @@
 # Changelog
 
+## 2027.01.01.1
+
+### Changed
+
+- Skill: shorter, with a filled-in example. The layer definitions and the
+  citation moved to `references/framework.md`. No model change.
+
 ## 2026.10.25.10
 
 - Repo-wide republish; no functional change.
