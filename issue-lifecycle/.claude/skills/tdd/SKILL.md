@@ -14,27 +14,17 @@ description: >
 
 ## The Cycle
 
-Every feature and bug fix follows this cycle. No exceptions.
+Every feature and bug fix goes red, green, refactor. No exceptions.
 
-### RED
+1. **RED** — run the new test and confirm it fails **for the right reason**: a
+   missing function or wrong return value, not a syntax error or import failure.
+2. **GREEN** — write the minimum code that passes. A hardcoded value is fine at
+   first, but must generalize by the third test.
+3. **REFACTOR** — run tests after every change. If one breaks, undo and try a
+   smaller step. Do not skip this phase.
 
-Write a failing test that describes the desired behavior. Run it. Confirm it
-fails **for the right reason** — a missing function or wrong return value, not a
-syntax error or import failure.
-
-### GREEN
-
-Write the **minimum** code to make the test pass. No more.
-
-### REFACTOR
-
-Clean up while all tests stay green. Run tests after **every** change. If a test
-breaks, undo and try a smaller refactoring.
-
-### Repeat
-
-Each cycle should take minutes, not hours. If you're stuck in RED for more than
-15 minutes, the test is too ambitious — write a simpler one.
+Stuck in RED for more than 15 minutes? The test is too ambitious; write a
+simpler one.
 
 ## Test File Organization
 
@@ -80,11 +70,11 @@ Is the code pure logic with no side effects?
 
 ### createModelTestContext
 
-Use `createModelTestContext()` from `@systeminit/swamp-testing` for extension
+Use `createModelTestContext()` from `@swamp-club/swamp-testing` for extension
 model tests:
 
 ```typescript
-import { createModelTestContext } from "@systeminit/swamp-testing";
+import { createModelTestContext } from "@swamp-club/swamp-testing";
 
 Deno.test("sync refreshes state from API", async () => {
   const { context, getWrittenResources } = createModelTestContext({
@@ -98,74 +88,33 @@ Deno.test("sync refreshes state from API", async () => {
 });
 ```
 
-### Inspection Helpers
+### Network and shell calls
+
+Wrap the call in `withMockedFetch` or `withMockedCommand`. Both restore the
+original and record every call:
 
 ```typescript
-const {
-  context, // MethodContext to pass to execute()
-  getWrittenResources, // Array<{ specName, name, data, handle }>
-  getWrittenFiles, // Array<{ specName, name, content, handle }>
-  getLogs, // Array<{ level, message, args }>
-  getLogsByLevel, // (level) => filtered logs
-  getEvents, // Array<{ type, ...fields }>
-} = createModelTestContext();
+import { withMockedFetch } from "@swamp-club/swamp-testing";
+
+const { result, calls } = await withMockedFetch(
+  [Response.json({ name: "Alice" })],
+  async () => await (await fetch("https://api.example.com/users/1")).json(),
+);
+assertEquals(result.name, "Alice");
+assertEquals(calls.length, 1);
 ```
 
-### Injectable Client Pattern
-
-Accept an optional client parameter so tests can inject a stub:
-
-```typescript
-// In the model
-execute: (async (args, context) => {
-  const s3 = args._s3Client ??
-    new S3Client({ region: context.globalArgs.region });
-  await s3.send(new CreateBucketCommand({ Bucket: context.globalArgs.bucket }));
-});
-
-// In the test
-const mockS3 = { send: () => Promise.resolve({}) };
-const { context } = createModelTestContext({
-  globalArgs: { region: "us-east-1", bucket: "my-bucket" },
-});
-await model.methods.create.execute({ _s3Client: mockS3 }, context);
-```
-
-### Alternative: Extract Testable Functions
-
-Extract business logic into separate functions with explicit dependencies:
-
-```typescript
-// extensions/models/_lib/vpc_ops.ts
-export async function createVpc(
-  client: { send: (cmd: unknown) => Promise<unknown> },
-  cidr: string,
-) {
-  const result = await client.send({ CidrBlock: cidr });
-  return { vpcId: result.Vpc.VpcId, cidr, status: "available" };
-}
-
-// Test directly — no createModelTestContext needed
-const mockClient = {
-  send: () => Promise.resolve({ Vpc: { VpcId: "vpc-123" } }),
-};
-const result = await createVpc(mockClient, "10.0.0.0/16");
-assertEquals(result.vpcId, "vpc-123");
-```
+For the other context helpers, injected SDK clients and extracted functions, see
+[references/test-patterns.md](references/test-patterns.md).
 
 ## Mock/Stub Guidelines
 
 1. **Mock at the boundary** — network, filesystem, clock, external APIs. Never
    mock internal modules.
-2. **Prefer dependency injection** over module-level mocking.
-3. **Prefer stubs over mocks** — stubs return canned data; mocks assert on
-   interactions. Stubs are less brittle.
-4. **Never mock what you don't own** without a companion integration test.
-5. **If you need 3+ mocks**, the code needs restructuring — too many
-   dependencies signal a design problem.
-
-Use `withMockedFetch` / `withMockedCommand` for network/shell mocks in swamp
-extensions.
+2. **Prefer dependency injection** over module-level mocking, and stubs over
+   mocks.
+3. **Never mock what you don't own** without a companion integration test.
+4. **If you need 3+ mocks**, restructure the code.
 
 ## TDD for Bug Fixes
 
@@ -186,16 +135,8 @@ Outside-in approach:
 3. Build up from the inside: value objects → entities → services → orchestration
 4. Each layer gets its own red-green-refactor cycle
 
-## Common Mistakes
-
-- **Making the test pass by hardcoding** — valid for first GREEN, but must
-  generalize by the third test (triangulation)
-- **Testing implementation details** — test behavior (what), not structure (how)
-- **Skipping the REFACTOR step** — tech debt accumulates silently
-
-See [references/test-patterns.md](references/test-patterns.md) for Deno-specific
-patterns and [references/test-organization.md](references/test-organization.md)
-for directory layout guidance.
+Test behavior, not structure. For directory layout, see
+[references/test-organization.md](references/test-organization.md).
 
 ## TDD inside the issue lifecycle
 

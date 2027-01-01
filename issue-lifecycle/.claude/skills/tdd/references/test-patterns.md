@@ -151,3 +151,58 @@ Deno.test("method emits domain events", async () => {
   assertEquals(events[0].type, "resourceCreated");
 });
 ```
+
+## Inspection Helpers
+
+```typescript
+const {
+  context, // MethodContext to pass to execute()
+  getWrittenResources, // Array<{ specName, name, data, handle }>
+  getWrittenFiles, // Array<{ specName, name, content, handle }>
+  getLogs, // Array<{ level, message, args }>
+  getLogsByLevel, // (level) => filtered logs
+  getEvents, // Array<{ type, ...fields }>
+} = createModelTestContext();
+```
+
+## Injectable Client Pattern
+
+Accept an optional client parameter so tests can inject a stub:
+
+```typescript
+// In the model
+execute: (async (args, context) => {
+  const s3 = args._s3Client ??
+    new S3Client({ region: context.globalArgs.region });
+  await s3.send(new CreateBucketCommand({ Bucket: context.globalArgs.bucket }));
+});
+
+// In the test
+const mockS3 = { send: () => Promise.resolve({}) };
+const { context } = createModelTestContext({
+  globalArgs: { region: "us-east-1", bucket: "my-bucket" },
+});
+await model.methods.create.execute({ _s3Client: mockS3 }, context);
+```
+
+## Alternative: Extract Testable Functions
+
+Extract business logic into separate functions with explicit dependencies:
+
+```typescript
+// extensions/models/_lib/vpc_ops.ts
+export async function createVpc(
+  client: { send: (cmd: unknown) => Promise<unknown> },
+  cidr: string,
+) {
+  const result = await client.send({ CidrBlock: cidr });
+  return { vpcId: result.Vpc.VpcId, cidr, status: "available" };
+}
+
+// Test directly — no createModelTestContext needed
+const mockClient = {
+  send: () => Promise.resolve({ Vpc: { VpcId: "vpc-123" } }),
+};
+const result = await createVpc(mockClient, "10.0.0.0/16");
+assertEquals(result.vpcId, "vpc-123");
+```
