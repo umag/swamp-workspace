@@ -1,0 +1,43 @@
+manifestVersion: 1
+name: "@magistr/syntopic"
+version: "2027.01.01.1"
+license: MIT
+description: |
+  Syntopical reading (Adler and Van Doren) as a checked ledger: read several
+  sources against one question, compare the authors in neutral terms, and keep
+  every conclusion tied to a verified quote. One instance is one study.
+
+  The model makes no LLM calls. You and your agent read and judge; the model
+  stores the texts, rejects quotes that are not in the source, refuses issues
+  and conclusions that cite nothing, and lists what is still missing.
+
+  Methods:
+  - `addSources` — add texts (txt, md, pdf, epub, docx, html) with a role
+  - `search` / `read` — find passages by word, or read a stretch of a source
+  - `setFramework` — set the neutral terms and the ordered questions
+  - `recordClaims` — record claims with verified quotes, and silences
+  - `recordIssues` — range claims on sides and name why the answers differ
+  - `recordSynthesis` — record conclusions, their limits and your position
+  - `status` — re-verify quotes; report the stage, gaps and weak points
+  - `render` — Markdown report in English or Russian
+
+repository: "https://github.com/umag/swamp-workspace"
+paths:
+  base: manifest
+
+skills:
+  - syntopic
+
+models:
+  - extensions/models/syntopic.ts
+
+additionalFiles:
+  - README.md
+  - LICENSE.md
+  - references/method.md
+
+labels:
+  - reading
+  - research
+  - synthesis
+  - knowledge-base
