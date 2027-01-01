@@ -73,6 +73,10 @@ prompts:
         from swamp: turn an idea into a bbox'd structured caption and render
         an image (queue prompt, poll, fetch). NOT for CAD/3D (that is
         jscad-codegen)
+      - syntopic — syntopical reading: compare several books, papers, or
+        articles on one question, with verified quotes, a map of where the
+        authors disagree, and conclusions with limits. NOT for summarizing
+        one source or looking up one fact
 
       User query: "{{query}}"
 
